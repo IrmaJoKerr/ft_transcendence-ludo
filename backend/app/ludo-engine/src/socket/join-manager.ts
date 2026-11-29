@@ -1,16 +1,50 @@
 import type { LudoEngine } from '../engine';
+import { clampClashKeyShift } from '../engine';
 import type { RedisGameStore } from '../redis';
 import type { LudoBot } from '../bot';
 import { isBotSeat } from '../bot';
 import { firstActiveColor } from '../player-handler';
 import type { GameSocket } from './auth';
-import { isBotUserId, BOT_PREFIX } from './auth';
+import { BOT_PREFIX } from './auth';
 import type { RoomRegistry } from './room-context';
-import type { PlayerColor } from '../types';
+import type { PlayerColor, PlayerMeta } from '../types';
 
 // Shared seat order : used by the join flow to map slots to colors and to
 // auto-fill bot seats (the seat order must match the original match).
 export const SLOT_COLORS: PlayerColor[] = ['blue', 'red', 'green', 'yellow'];
+
+// Whether a match-hash seat is a bot. Read `player<N>_isBot`, written by the backend;
+// never infer the kind from the id, so a seat without the flag is human.
+function isBotMatchSeat(matchData: Record<string, string>, color: PlayerColor): boolean {
+  const slot = SLOT_COLORS.indexOf(color) + 1;
+  return matchData[`player${slot}_isBot`] === 'true';
+}
+
+// The four personality numbers the backend rolled for one bot seat, read back out
+// of the room hash. A field that is absent or unreadable stays absent, so the engine
+// falls back to its baseline: a room created before the profile existed plays the
+// standard bot rather than refusing to seat it.
+function botProfileOfMatch(
+  matchData: Record<string, string>,
+  slot: number,
+): Pick<PlayerMeta, 'botFastRate' | 'botSlowRate' | 'botRiskLastToken' | 'botRiskReserve'> {
+  const read = (field: string): number | undefined => {
+    const raw = matchData[`player${slot}_${field}`];
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const profile: ReturnType<typeof botProfileOfMatch> = {};
+  const fast = read('botFastRate');
+  const slow = read('botSlowRate');
+  const last = read('botRiskLastToken');
+  const reserve = read('botRiskReserve');
+  if (fast !== undefined) profile.botFastRate = fast;
+  if (slow !== undefined) profile.botSlowRate = slow;
+  if (last !== undefined) profile.botRiskLastToken = last;
+  if (reserve !== undefined) profile.botRiskReserve = reserve;
+  return profile;
+}
 
 // JoinManager owns the join_game flow: serializes each game's join critical
 // section against Redis, resolves seats, creates missing games, handles
@@ -35,6 +69,9 @@ export class JoinManager {
     // Re-evaluate a room's idle window: a join can refill a WAITING room that was
     // below quorum, which cancels the abort timer.
     private refreshIdle?: (gameId: string) => void,
+    // Told once the seat is in `game_joined`, so the room's transcript can be replayed
+    // to this socket alone (M3): history is per seat, so it cannot ride the room frame.
+    private onJoined?: (socket: GameSocket) => void,
   ) {}
 
   private withGameLock<T>(gameId: string, fn: () => Promise<T>): Promise<T> {
@@ -60,8 +97,13 @@ export class JoinManager {
     // argument is only a fallback and cannot send the socket to another game.
     const effectiveGameId = socket.data.tokenGameId || socket.data.gameId || gameId;
     const effectiveUserId = socket.data.userId || userId;
-    const effectiveUsername = displayName || socket.data.username;
     const isHotseat = socket.data.mode === 'hotseat';
+    // An account seat's username is the immutable login name, never the editable
+    // display name. Hotseat drives several local seats from one socket and has no
+    // account per seat, so there the lobby label is the seat's identity.
+    const effectiveUsername = isHotseat
+      ? displayName || socket.data.username
+      : socket.data.username;
     const effectiveColor = (!isHotseat && socket.data.tokenColor) || playerColor;
 
     void this.withGameLock(effectiveGameId, async () => {
@@ -98,14 +140,18 @@ export class JoinManager {
             ? (matchData.seatColors.split(',') as PlayerColor[])
             : SLOT_COLORS.slice(0, playerCount);
           // The room rules travel with the match hash instead of being hardcoded: the
-          // move gate checks clashMode, the star checks noSafeZones and a prison exit
-          // checks freeExit. Only a literal 'true' turns a rule on.
+          // move gate checks clashMode, the star checks noSafeZones, a prison exit
+          // checks freeExit and a clash reads the key-shift count. Only a literal
+          // 'true' turns a rule on; the shift is clamped, and 0 unless clash is on.
           await this.store.createGame(
             effectiveGameId,
             matchData.clashEnabled === 'true',
             seatColors,
             matchData.noSafeZones === 'true',
             matchData.freeExit === 'true',
+            clampClashKeyShift(matchData.clashKeyShift, matchData.clashEnabled === 'true'),
+            // The attack animations: a positive flag, independent of clash mode.
+            matchData.captureFx === 'true',
           );
           state = await this.store.loadGameState(effectiveGameId);
         }
@@ -141,7 +187,7 @@ export class JoinManager {
           this.evictSeatSiblings(socket, effectiveGameId, effectiveColor);
 
           if (isReconnectingPlayer) {
-            const revived = await this.engine.handlePlayerReconnect(
+            const revived = await this.engine.restoreSeatOnReconnect(
               effectiveGameId,
               effectiveColor,
               displayName,
@@ -183,7 +229,7 @@ export class JoinManager {
               effectiveColor.charAt(0).toUpperCase() + effectiveColor.slice(1);
             meta.username = resolvedUsername;
             meta.displayName = displayName || socket.data.displayName || resolvedUsername;
-            meta.isBot = isBotUserId(effectiveUserId);
+            meta.isBot = isBotMatchSeat(matchData, effectiveColor);
             meta.isConnected = true;
             meta.status = 'active';
 
@@ -207,7 +253,7 @@ export class JoinManager {
             await this.engine.emitLobbyUpdate(effectiveGameId);
           }
         }
-        if (isBotUserId(effectiveUserId)) {
+        if (isBotMatchSeat(matchData, effectiveColor)) {
           this.getOrCreateBot(effectiveGameId, effectiveColor, this.engine, this.store);
         }
 
@@ -237,6 +283,9 @@ export class JoinManager {
         }
 
         if (state) socket.emit('game_joined', state);
+        // The room's transcript, oldest first, filtered for this seat. After
+        // `game_joined`, so the panel is already mounted when the lines arrive.
+        this.onJoined?.(socket);
       } catch (error) {
         socket.emit('error', `Failed to join game: ${error}`);
       }
@@ -267,6 +316,12 @@ export class JoinManager {
   // a ready-check quorum. PvE registers its bot seats here; hotseat waits
   // for every local seat to join before flipping the game active.
   private async autoStartIfReady(gameId: string, matchData: Record<string, string>): Promise<void> {
+    // PvP is ready-gated and always has been: a room starts only when every active
+    // seat has pressed START (`player_ready`). PvE and hotseat have no remote second
+    // player to wait on, which is the only reason this auto-path exists; the guard
+    // keeps a future caller from starting a PvP room behind the gate's back.
+    if (matchData.gameType === 'PVP') return;
+
     const state = await this.store.loadGameState(gameId);
     if (!state) return;
 
@@ -274,11 +329,16 @@ export class JoinManager {
     if (state.status === 'active') return;
 
     if (matchData.gameType === 'PVE') {
-      for (let i = 2; i <= 4; i++) {
+      // Every slot, slot 1 included. The host sits at *their colour's* slot now, so
+      // with a non-blue host slot 1 is an ordinary bot seat; starting this loop at 2
+      // was the old "blue is the host" assumption and it silently dropped the blue
+      // bot (never active, no bot instance, so the quadrant never played). Slots
+      // beyond `playerCount` have no id and are skipped by the guard below.
+      for (let i = 1; i <= 4; i++) {
         const slotUserId = matchData[`player${i}_id`];
-        if (!slotUserId || !isBotUserId(slotUserId)) continue;
-
         const slotColor = SLOT_COLORS[i - 1];
+        if (!slotUserId || !isBotMatchSeat(matchData, slotColor)) continue;
+
         const botUserId = `${BOT_PREFIX}${slotColor}`;
 
         // Mark bot player as active and populate frontend-compatible metadata
@@ -288,13 +348,17 @@ export class JoinManager {
           player.username = botUserId;
           player.isBot = true;
           player.isConnected = true;
-          // `username` stays the immutable `bot-<color>` identity; isBotUserId and
-          // the persisted `isBot` flag key on it. `displayName` holds the lobby's label
-          // and falls back to the id when absent.
+          // `username` stays the immutable `bot-<color>` identity; the seat is a bot
+          // because its row in the match hash says so. `displayName` holds the
+          // lobby's label and falls back to the id when absent.
           player.displayName = matchData[`player${i}_displayName`] || botUserId;
           // A bot has no photo; hasAvatarPhoto stays false so the client renders
           // the generated avatar instead of requesting one.
           player.hasAvatarPhoto = false;
+          // The personality the backend rolled for this seat, copied from the room
+          // hash onto the seat so both readers (the decision and the clash pace)
+          // read one place. Absent fields stay absent and the baselines apply.
+          Object.assign(player, botProfileOfMatch(matchData, i));
         }
 
         // The persisted `seatUser_<color>` field is what the result submitter
@@ -332,6 +396,11 @@ export class JoinManager {
       state.status = 'active';
       await this.store.saveGameState(gameId, state);
       this.engine.emitEvent({ type: 'game_started', gameId });
+      // The gate moved the turn and `game_started` carries no state. The joining
+      // socket is resynced a few lines below (`game_joined`), but that ordering is an
+      // accident of this handler, not a contract: the frame makes the opener right
+      // whichever way a room reaches ACTIVE.
+      this.engine.emitEvent({ type: 'state_update', gameId, state });
     }
   }
 }

@@ -1,0 +1,15 @@
+/* THEME BASE - both era tables, imported in this order, plus the tokens derived from them */
+
+/* One file per era, and this file is the only place that says which eras exist and in what order
+   (todo.md section 33, decision 1). */
+
+@import './themes/retro80/theme.css';
+@import './themes/retro70/theme.css';
+
+/* The fieldset's three tokens, derived rather than spelled, for the one surface that still reads
+   them: the theme popover (`THEME_POPOVER_MENU_BASE`). */
+:root {
+  --fs-border: var(--accent-pink);
+  --fs-bg: var(--bg-card);
+  --fs-glow: rgb(var(--accent-pink-rgb) / 0.5);
+}

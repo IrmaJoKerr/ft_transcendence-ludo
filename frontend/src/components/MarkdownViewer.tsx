@@ -21,11 +21,11 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
     const tableEl = (
       <div
         key={`table-${key}`}
-        className="my-4 overflow-x-auto rounded-lg border border-[rgba(0,240,255,0.3)] bg-[rgba(10,5,25,0.6)] p-2"
+        className="my-4 overflow-x-auto rounded-lg border border-[rgb(var(--accent-cyan-rgb)/0.3)] bg-[rgb(var(--bg-panel-rgb)/0.6)] p-2"
       >
         <table className="w-full border-collapse text-left font-mono text-xs">
           <thead>
-            <tr className="border-b border-[rgba(0,240,255,0.35)] text-[var(--accent-cyan)]">
+            <tr className="border-b border-[rgb(var(--accent-cyan-rgb)/0.35)] text-(--accent-cyan)">
               {header.map((cell, cIdx) => (
                 <th key={cIdx} className="px-3 py-2 font-bold tracking-wider">
                   {renderInline(cell.trim())}
@@ -33,7 +33,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[rgba(255,255,255,0.08)]">
+          <tbody className="divide-y divide-[rgb(var(--ink-rgb)/0.08)]">
             {cleanRows.map((row, rIdx) => (
               <tr key={rIdx}>
                 {row.map((cell, cIdx) => (
@@ -61,7 +61,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
       >
         {listItems.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
-            <span className="text-[var(--accent-pink)] select-none">▸</span>
+            <span className="text-(--accent-pink) select-none">▸</span>
             <span className="flex-1">{renderInline(item)}</span>
           </li>
         ))}
@@ -117,7 +117,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
         parts.push(
           <code
             key={`c-${keyCounter++}`}
-            className="rounded border border-[rgba(0,240,255,0.3)] bg-[rgba(0,240,255,0.15)] px-1.5 py-0.5 font-mono text-[0.78rem] text-[var(--accent-cyan)]"
+            className="rounded border border-[rgb(var(--accent-cyan-rgb)/0.3)] bg-[rgb(var(--accent-cyan-rgb)/0.15)] px-1.5 py-0.5 font-mono text-[0.78rem] text-(--accent-cyan)"
           >
             {firstMatch.match[1]}
           </code>,
@@ -167,7 +167,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
       elements.push(
         <hr
           key={`hr-${i}`}
-          className="my-5 h-[1px] border-0 bg-gradient-to-r from-transparent via-[rgba(0,240,255,0.4)] to-transparent"
+          className="my-5 h-[1px] border-0 bg-gradient-to-r from-transparent via-[rgb(var(--accent-cyan-rgb)/0.4)] to-transparent"
         />,
       );
       continue;
@@ -178,7 +178,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
       elements.push(
         <h1
           key={`h1-${i}`}
-          className="font-display mt-2 mb-4 text-xl font-black tracking-wider text-[#ffffff] [text-shadow:0_0_12px_var(--accent-cyan)]"
+          className="font-display mt-2 mb-4 text-xl font-black tracking-wider text-(--text-main) [text-shadow:0_0_12px_var(--accent-cyan)]"
         >
           {renderInline(trimmed.slice(2))}
         </h1>,
@@ -189,7 +189,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
       elements.push(
         <h2
           key={`h2-${i}`}
-          className="font-display mt-6 mb-3 text-base font-black tracking-wide text-[var(--accent-pink)] [text-shadow:0_0_8px_rgba(255,0,127,0.5)]"
+          className="font-display mt-6 mb-3 text-base font-black tracking-wide text-(--accent-pink) [text-shadow:0_0_8px_rgb(var(--accent-pink-rgb)/0.5)]"
         >
           {renderInline(trimmed.slice(3))}
         </h2>,
@@ -200,7 +200,7 @@ export function MarkdownViewer({ content }: MarkdownViewerProps) {
       elements.push(
         <h3
           key={`h3-${i}`}
-          className="font-display mt-4 mb-2 text-sm font-bold text-[var(--accent-cyan)]"
+          className="font-display mt-4 mb-2 text-sm font-bold text-(--accent-cyan)"
         >
           {renderInline(trimmed.slice(4))}
         </h3>,

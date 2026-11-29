@@ -8,6 +8,7 @@ import { PasswordInfo } from './PasswordInfo';
 import { useApp } from '../store';
 import { navigate } from '../router';
 import { RETRO_BTN } from '../styles/tw';
+import { retroAudio } from '../utils/audio';
 
 type Step = 'confirm' | 'setPassword';
 
@@ -34,10 +35,9 @@ function inputStyle(): CSSProperties {
     padding: '7px 9px',
     marginBottom: 12,
     borderRadius: 4,
-    background: 'rgba(0,0,0,0.4)',
+    background: 'rgb(var(--shade-rgb) / 0.4)',
     color: 'var(--text-main)',
     border: '1px solid var(--border-color)',
-    outline: 'none',
     fontFamily: 'var(--font-mono)',
     fontSize: '0.78rem',
   };
@@ -135,14 +135,20 @@ export function DeleteAccountModal({
   };
 
   return (
-    <div style={overlay} onClick={onClose}>
+    <div
+      style={overlay}
+      onClick={() => {
+        retroAudio.playUiBeep(400, 0.05);
+        onClose();
+      }}
+    >
       <div style={panel} onClick={(e) => e.stopPropagation()}>
         <div
           style={{
             fontSize: '0.9rem',
             fontWeight: 900,
             fontFamily: 'var(--font-display)',
-            color: '#ff0055',
+            color: 'var(--state-off)',
             marginBottom: 10,
           }}
         >
@@ -152,8 +158,15 @@ export function DeleteAccountModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (step === 'setPassword') void handleSetPassword();
-            else void handleDelete();
+            // One form carries both submits, so the step decides the tone (23.5): setting
+            // a password commits, the final delete is the longest warn in the pass.
+            if (step === 'setPassword') {
+              retroAudio.playUiBeep(880, 0.05);
+              void handleSetPassword();
+            } else {
+              retroAudio.playUiBeep(360, 0.09, 'triangle');
+              void handleDelete();
+            }
           }}
         >
           {step === 'setPassword' ? (
@@ -231,7 +244,7 @@ export function DeleteAccountModal({
                 {t('profileEdit.deleteAccountSetPasswordDesc')}
               </div>
               {error && (
-                <div style={{ fontSize: '0.7rem', color: '#ff0055', margin: '4px 0 8px' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--state-off)', margin: '4px 0 8px' }}>
                   {error}
                 </div>
               )}
@@ -292,7 +305,7 @@ export function DeleteAccountModal({
                 {t('profileEdit.deleteAccountAcknowledge')}
               </label>
               {error && (
-                <div style={{ fontSize: '0.7rem', color: '#ff0055', margin: '4px 0 8px' }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--state-off)', margin: '4px 0 8px' }}>
                   {error}
                 </div>
               )}
@@ -319,7 +332,10 @@ export function DeleteAccountModal({
           className={RETRO_BTN}
           type="button"
           disabled={busy}
-          onClick={onClose}
+          onClick={() => {
+            retroAudio.playUiBeep(400, 0.05);
+            onClose();
+          }}
           style={{
             width: '100%',
             padding: '8px',

@@ -12,7 +12,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // publish.sh points these outside the bind-mounted /app to dodge a Docker
   // Desktop VirtioFS bug (-35 on zero-copy reads); unset they fall back to the
-  // normal in-project paths. See docs/architecture.md (SPA build handoff).
+  // normal in-project paths. See docs/Architecture.md (SPA build handoff).
   publicDir: process.env.BUILD_PUBLIC_DIR || 'public',
   build: {
     outDir: process.env.BUILD_OUT_DIR || 'dist',
@@ -50,6 +50,13 @@ export default defineConfig({
       },
       '/socket.io': {
         target: process.env.VITE_ENGINE_TARGET ?? 'http://localhost:3001',
+        changeOrigin: true,
+        ws: true,
+      },
+      // The session socket: a distinct path, so this prefix cannot shadow or be
+      // shadowed by /socket.io above (prefixes match from the start).
+      '/ws-socket.io': {
+        target: process.env.VITE_API_TARGET ?? 'http://localhost:3000',
         changeOrigin: true,
         ws: true,
       },

@@ -1,9 +1,7 @@
 import type { LudoEngine } from './engine';
 import type { RedisGameStore } from './redis';
 import { BoardMapper } from './board-mapper';
-import { MoveValidator } from './move-validator';
-import { CLASH_BOT_VS_BOT_WIN_CHANCE, CLASH_BOT_VS_HUMAN_WIN_CHANCE } from './clash';
-import { BOT_PREFIX } from './socket/auth';
+import { WALL_BREAKER_TOKEN_CAP } from './__shared__/clash.constants';
 import type { PlayerColor, GameState, LegalMove } from './types';
 
 const botMap = new Map<string, Map<PlayerColor, LudoBot>>();
@@ -24,26 +22,26 @@ export function getOrCreateBot(
   return gameBots.get(color);
 }
 
-// Bot seat check. Read `isBot` from the persisted state, not the in-memory seat
-// map: the map is empty after a restart. The `bot-<color>` name keeps older
-// states readable. See docs/ludo-engine/ludo-engine-bot-module.md.
+// Read `isBot` from persisted state, not the in-memory map, which is empty after a
+// restart. The flag is the only answer; a `bot-` prefix never decides the kind.
 export function isBotSeat(state: GameState | null | undefined, color: PlayerColor): boolean {
   const player = state?.players.find((p) => p.color === color);
-  if (!player) return false;
-  return player.isBot === true || player.username?.startsWith(BOT_PREFIX) === true;
+  return player?.isBot === true;
 }
 
-// Move-selection scale: no positional move scores above 1560 and a capture is
-// worth CAPTURE_CREDIT times its clash odds. A 2+ defender wall falls below the
-// best positional move, so the bot declines it. The bot doc has the worked values.
+// One scale for every move: positional moves top out at 1560, a free capture pays
+// `CAPTURE_CREDIT`, and a priced wall break pays `BOT_WALL_BREAK_VALUE x appetite / 100`.
 const CAPTURE_CREDIT = 7000;
-// Value of a Barrier Buster token kept in hand. A bust scores its capture credit
-// minus this shadow, so the bot spends the token only when the attack still
-// clears that value.
-const BUST_TOKEN_SHADOW = 0.2 * CAPTURE_CREDIT;
+// Base value of one Wall Breaker token before appetite. It keeps the last-token
+// credit above a plain advance, so a seat with one token still breaks a wall.
+export const BOT_WALL_BREAK_VALUE = 2000;
+// Baseline appetite per token band: last token, reserve, and surplus. The cap band adds
+// a flat uplift so a fourth token is valued as a home entry and the tie rule keeps it.
+export const BOT_RISK_LAST_TOKEN = 30;
+export const BOT_RISK_RESERVE = 60;
+export const BOT_SURPLUS_UPLIFT = 18;
 // A jail exit on a 6 keeps the old tempo priority: with every other bonus it
-// scores 1670, above the best positional move and below the cheapest capture the
-// bot takes.
+// scores 1670, above the best positional move and above the cheapest wall break.
 const JAIL_EXIT_BONUS = 1000;
 
 // Server-side Ludo Bot with heuristic move selection. One instance per
@@ -62,9 +60,8 @@ export class LudoBot {
     this.store = store;
   }
 
-  // Rank captures on the same scale and include their clash odds, so a chain the
-  // bot expects to lose ranks below a safe move. Skip scores 0; a null result
-  // means the bot declined a token-priced bust.
+  // Rank every legal move on the one scale and never return null while a move exists.
+  // Ties resolve by no token spent, then further along, then lower piece index.
   selectBestMove(legalMoves: LegalMove[], state: GameState, diceValue: number): LegalMove | null {
     if (legalMoves.length === 0) return null;
 
@@ -73,24 +70,27 @@ export class LudoBot {
       score: this.scoreMove(move, state, diceValue),
     }));
 
-    // Array.prototype.sort is stable, so equal scores keep the validator's order
-    // (the tie-break the old `captures[0]` return used: pool captures, then the
-    // furthest along).
-    scored.sort((a, b) => b.score - a.score);
-    return scored[0].score > 0 ? scored[0].move : null;
+    scored.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      // An exact tie keeps the token, the scarce resource this pricing protects.
+      const spendA = a.move.spendsWallBreakerToken ? 1 : 0;
+      const spendB = b.move.spendsWallBreakerToken ? 1 : 0;
+      if (spendA !== spendB) return spendA - spendB;
+      if (b.move.to !== a.move.to) return b.move.to - a.move.to;
+      return (
+        BoardMapper.parsePieceId(a.move.pieceId).index -
+        BoardMapper.parsePieceId(b.move.pieceId).index
+      );
+    });
+    return scored[0].move;
   }
 
   // Score a move on one scale. Higher score = better move.
   private scoreMove(move: LegalMove, state: GameState, diceValue: number): number {
-    // A capture scores its odds-weighted credit and no positional bonus: adding
-    // progress back would undo the chain discount (a 4-deep wall against a human
-    // is worth 219, while plain progress alone pays up to 570).
+    // A capture pays no positional bonus. A token-priced landing pays the seat's
+    // appetite; a free capture keeps the flat credit, which always outbids a wall break.
     if (move.isCapture) {
-      const credit = CAPTURE_CREDIT * this.captureOdds(state, move);
-      // A Barrier Buster bust is a capture that also spends a token, so it pays
-      // the token's shadow price: a bust whose odds do not cover it drops below
-      // Skip (0) and the bot declines.
-      return move.spendsBarrierToken ? credit - BUST_TOKEN_SHADOW : credit;
+      return move.spendsWallBreakerToken ? this.wallBreakCredit(state) : CAPTURE_CREDIT;
     }
 
     let score = 0;
@@ -121,25 +121,21 @@ export class LudoBot {
     return score;
   }
 
-  // Odds the bot takes the landing square. With clash mode off the capture always
-  // applies. Under clash mode each round is an independent draw: one round scores
-  // `p`, a wall of R defenders scores `p ** R`. See the bot doc for p per seat.
-  private captureOdds(state: GameState, move: LegalMove): number {
-    if (!state.clashMode) return 1;
-    // The defender colour comes from the landing square, the only square the move
-    // fights, read through the same helper the validator uses. The wall depth is
-    // already in `move.captureCount`, one round per defender.
-    const defenders = MoveValidator.findPiecesAtPosition(state, this.color, move.to);
-    const defenderColor =
-      defenders.length > 0 ? BoardMapper.parsePieceId(defenders[0]).color : null;
-    const perRound =
-      defenderColor && isBotSeat(state, defenderColor)
-        ? CLASH_BOT_VS_BOT_WIN_CHANCE
-        : CLASH_BOT_VS_HUMAN_WIN_CHANCE;
-    // A capture always has at least one defender; the `> 0` guard is for a move
-    // list written before `captureCount` existed, where the field is undefined.
-    const rounds = move.captureCount > 0 ? move.captureCount : 1;
-    return perRound ** rounds;
+  // Appetite by token band: last token, reserve, or cap. The fields are rolled once
+  // at seat creation, so decisions are deterministic; absent values use the baselines.
+  private appetite(state: GameState): number {
+    const seat = state.players.find((p) => p.color === this.color);
+    const tokens = seat?.wallBreakerTokens ?? 0;
+    const reserve = seat?.botRiskReserve ?? BOT_RISK_RESERVE;
+    if (tokens >= WALL_BREAKER_TOKEN_CAP) return reserve + BOT_SURPLUS_UPLIFT;
+    if (tokens >= 2) return reserve;
+    return seat?.botRiskLastToken ?? BOT_RISK_LAST_TOKEN;
+  }
+
+  // Wall-break value on the same scale as a positional move. Integer factors keep the
+  // comparison exact, so an equal score is a true tie.
+  private wallBreakCredit(state: GameState): number {
+    return (BOT_WALL_BREAK_VALUE * this.appetite(state)) / 100;
   }
 
   // Execute bot turn: roll dice, make the best move. Does NOT schedule
@@ -168,14 +164,14 @@ export class LudoBot {
 
     // The bot arms whenever it holds a token: an unarmed seat is blocked by a wall,
     // so it would never see the wall landings its pricing exists for. Arming costs
-    // nothing; selectBestMove still declines a bust whose odds miss the shadow price.
+    // nothing, and the appetite decides whether a priced landing is worth taking.
     const botSeat = state.players.find((p) => p.color === this.color);
     if (
       state.clashMode === true &&
-      (botSeat?.barrierTokens ?? 0) > 0 &&
-      botSeat?.barrierArmed !== true
+      (botSeat?.wallBreakerTokens ?? 0) > 0 &&
+      botSeat?.wallBreakerArmed !== true
     ) {
-      await this.engine.setBarrierArmed(this.gameId, this.color, true);
+      await this.engine.setWallBreakerArmed(this.gameId, this.color, true);
     }
 
     // Roll dice : engine validates currentTurn again
@@ -186,14 +182,11 @@ export class LudoBot {
       const afterRoll = await this.store.loadGameState(this.gameId);
       if (afterRoll?.currentTurn !== this.color) return false;
 
-      // Select the best move by heuristic. Null means the bot declines an armed
-      // Barrier Buster bust whose odds miss the token's shadow price: it passes the
-      // turn instead of stalling, and the token stays in hand.
-      const bestMove = this.selectBestMove(legalMoves, afterRoll, diceValue);
-      if (!bestMove) {
-        await this.engine.skipArmedBust(this.gameId);
-        return true;
-      }
+      // Select the best move by heuristic. With a legal move on the board this is
+      // never null: the bot plays on, even when the best move spends its last
+      // token. The `?? legalMoves[0]` is the belt to that brace, so a comparator
+      // bug can cost the bot a good move but never a turn.
+      const bestMove = this.selectBestMove(legalMoves, afterRoll, diceValue) ?? legalMoves[0];
 
       // Delay piece movement so frontend dice roll animation finishes first and displays the number
       await new Promise((resolve) => setTimeout(resolve, 1200));

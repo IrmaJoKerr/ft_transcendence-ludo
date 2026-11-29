@@ -17,11 +17,17 @@ export class EventPublisher {
           gameId,
           JSON.stringify({
             type: 'dice_rolled',
+            // The true roller: the turn may already have advanced (a no-move roll or
+            // the third-six forfeit), so the client cannot take it from currentTurn.
+            color: event.color,
             value: event.value,
             legalMoves: event.legalMoves,
             bonusRoll: event.bonusRoll,
             currentTurn: event.currentTurn,
             forfeited: event.forfeited,
+            // The lines this roll wrote to the log, so a live client renders the
+            // engine's own entry instead of re-deriving one.
+            log: event.log,
           }),
         );
         break;
@@ -32,11 +38,16 @@ export class EventPublisher {
           JSON.stringify({
             type: 'piece_moved',
             ...event.result,
+            // The seat the engine left holding the turn. Without it a client has to
+            // predict the next seat from the rotation, and nothing corrects the guess
+            // until the next frame that names a turn.
+            currentTurn: event.currentTurn,
+            log: event.log,
           }),
         );
         break;
 
-      // A held turn passed without a move: the Skip on an armed Barrier Buster exit.
+      // A held turn passed without a move: the Skip on an armed Wall Breaker exit.
       // Carries the seat that takes over, because the clients have no other way to
       // learn it; without this frame they keep rendering the skipped turn.
       case 'turn_skipped':
@@ -46,6 +57,7 @@ export class EventPublisher {
             type: 'turn_skipped',
             gameId,
             currentTurn: event.currentTurn,
+            log: event.log,
           }),
         );
         break;
@@ -90,6 +102,16 @@ export class EventPublisher {
             type: 'clash_start',
             attackerKey: event.attackerKey,
             defenderKey: event.defenderKey,
+            // Key-shift schedule: the letters each side will be asked for, and the
+            // instants they change. Both schedules always carry one entry per switch;
+            // the pads are the ordered 2x2 grids the touch path paints.
+            attackerKeys: event.attackerKeys,
+            defenderKeys: event.defenderKeys,
+            attackerPads: event.attackerPads,
+            defenderPads: event.defenderPads,
+            switchAt: event.switchAt,
+            keyShift: event.keyShift,
+            serverNow: event.serverNow,
             target: event.target,
             duration: event.duration,
             attacker: event.attacker,
@@ -137,12 +159,29 @@ export class EventPublisher {
         );
         break;
 
+      // The roll's tap: the seat alone, so every client in the room plays the same branch.
+      // Nothing is stored and nothing is applied — this frame cannot move a face or a
+      // landing, which is what lets the engine relay it without taking the game lock.
+      case 'dice_tapped':
+        void this.store.publish(
+          gameId,
+          JSON.stringify({
+            type: 'dice_tapped',
+            color: event.color,
+          }),
+        );
+        break;
+
       case 'clash_result':
         void this.store.publish(
           gameId,
           JSON.stringify({
             type: 'clash_result',
             cardId: event.cardId,
+            // Named before the winner because the client's result FX is picked from
+            // it: `winner === attacker` splits won from lost, and the chain flags
+            // split the won cases into ropes, brick and crumble.
+            attacker: event.attacker,
             winner: event.winner,
             loser: event.loser,
             winnerPresses: event.winnerPresses,
@@ -185,12 +224,26 @@ export class EventPublisher {
             clashEnabled: event.clashEnabled,
             noSafeZones: event.noSafeZones,
             freeExit: event.freeExit,
+            clashKeyShift: event.clashKeyShift,
+            captureFx: event.captureFx,
+          }),
+        );
+        break;
+
+      // A system line the engine wrote. The wire frame is `chat:message`; room-wide is
+      // safe because it holds no speech. A player's line is emitted per socket instead.
+      case 'chat_message':
+        void this.store.publish(
+          gameId,
+          JSON.stringify({
+            type: 'chat:message',
+            line: event.line,
           }),
         );
         break;
 
       // Room teardown (quorum lost, single-instance disconnect expiry, idle
-      // lobby). Emitted by teardownRoom so every surviving client leaves the
+      // lobby). Emitted by closeRoom so every surviving client leaves the
       // closed room cleanly.
       case 'game_expired':
         void this.store.publish(
@@ -220,6 +273,10 @@ export class EventPublisher {
           JSON.stringify({
             type: 'lobby_update',
             gameId: event.gameId,
+            // Room facts, not seat facts: a join or reload reads its countdown from
+            // `closesAt` and its host-only Abort from `hostId` on this frame.
+            hostId: event.hostId,
+            closesAt: event.closesAt,
             players: event.players,
           }),
         );
@@ -232,6 +289,7 @@ export class EventPublisher {
             type: 'player_aborted',
             color: event.color,
             username: event.username,
+            log: event.log,
           }),
         );
         break;
@@ -246,15 +304,21 @@ export class EventPublisher {
         );
         break;
 
-      case 'state_update':
+      case 'state_update': {
+        // The log is stripped: it ships in game_joined (the snapshot a client joins
+        // ON) and rides each event frame's own `log`. Re-sending 30 entries on every
+        // full-state frame would be the one place the log costs bandwidth.
+        const state = { ...event.state };
+        delete state.log;
         void this.store.publish(
           gameId,
           JSON.stringify({
             type: 'state_update',
-            ...event.state,
+            ...state,
           }),
         );
         break;
+      }
 
       case 'player_reconnected':
         void this.store.publish(

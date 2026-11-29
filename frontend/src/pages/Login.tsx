@@ -5,7 +5,6 @@ import { RetroAuthLayout } from '../components/RetroAuthLayout';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { navigate, useRoute } from '../router';
 import { useApp } from '../store';
-import '../styles/retrowave.css';
 import {
   RETRO_AUTH_BTN,
   RETRO_AUTH_BTN_OUTLINE,
@@ -20,6 +19,7 @@ import {
   RETRO_AUTH_SUCCESS,
   RETRO_AUTH_TITLE,
 } from '../styles/tw';
+import { retroAudio } from '../utils/audio';
 
 export function Login() {
   const { t } = useTranslation();
@@ -77,19 +77,17 @@ export function Login() {
 
   return (
     <RetroAuthLayout
-      tag={t('auth.loginTag')}
       topRight={
-        <LanguageSwitcher
-          value={lang}
-          onChange={setLang}
-          // Pinned on the card's corner, so an opaque fill stops the card's own
-          // cyan border from showing through the switch's translucent background.
-          style={{ backgroundColor: 'rgba(13, 2, 33, 0.94)' }}
-        />
+        // Pinned on the card's corner, so an opaque fill stops the card's own
+        // cyan border from showing through the switch's translucent background.
+        <span className="inline-flex rounded-lg bg-[rgb(var(--bg-primary-rgb)/.94)]">
+          <LanguageSwitcher value={lang} onChange={setLang} />
+        </span>
       }
     >
       <form
         onSubmit={(e) => {
+          retroAudio.playUiBeep(880, 0.05);
           void onSubmit(e);
         }}
         style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 20 }}
@@ -129,7 +127,10 @@ export function Login() {
             type="button"
             className={RETRO_AUTH_BTN_OUTLINE}
             disabled={resending || !identifier.includes('@')}
-            onClick={() => void onResend()}
+            onClick={() => {
+              retroAudio.playUiBeep(880, 0.05);
+              void onResend();
+            }}
           >
             {resending ? t('auth.sendingBtn') : t('auth.resendVerification')}
           </button>
@@ -144,6 +145,7 @@ export function Login() {
         >
           <a
             onClick={() => {
+              retroAudio.playUiBeep(640, 0.05);
               navigate('/forgot-password');
             }}
             className={RETRO_AUTH_LINK}
@@ -162,6 +164,7 @@ export function Login() {
             type="button"
             className={RETRO_AUTH_BTN_OUTLINE}
             onClick={() => {
+              retroAudio.playUiBeep(640, 0.05);
               navigate('/guest');
             }}
           >
@@ -190,6 +193,7 @@ export function Login() {
               key={p.name}
               type="button"
               onClick={() => {
+                retroAudio.playUiBeep(640, 0.05);
                 window.location.href = p.path;
               }}
               className={RETRO_AUTH_BTN_OUTLINE}
@@ -205,9 +209,10 @@ export function Login() {
         </div>
 
         <div className={RETRO_AUTH_MUTED} style={{ textAlign: 'center' }}>
-          {t('auth.newToTable')}{' '}
+          {t('auth.newToArena')}{' '}
           <a
             onClick={() => {
+              retroAudio.playUiBeep(640, 0.05);
               navigate('/signup');
             }}
             className={RETRO_AUTH_LINK}

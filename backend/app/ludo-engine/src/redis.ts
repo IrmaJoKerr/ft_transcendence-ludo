@@ -1,7 +1,11 @@
 import Redis from 'ioredis';
 import { createHash } from 'node:crypto';
-import type { GameState, PlayerColor, PieceId, Piece, PlayerMeta, ClashState } from './types';
-import { STARTING_BUSTER_TOKENS } from './types';
+import type { GameState, PlayerColor, Piece, PlayerMeta, ClashState, ChatLine } from './types';
+import { PIECES_PER_PLAYER } from './types';
+import { STARTING_WALL_BREAKER_TOKENS } from './__shared__/clash.constants';
+import { GAME_CHAT_MAX_LINES, GAME_CHAT_TTL_S } from './__shared__/chat.constants';
+import { GAME_STATE_TTL_S } from './__shared__/timing.constants';
+import { chatLogKey, chatSeqKey, parseChatLine } from './game-chat';
 
 const COLORS: PlayerColor[] = ['blue', 'red', 'green', 'yellow'];
 
@@ -30,14 +34,42 @@ end
 return left
 `;
 
-// A live room survives a redeploy, so a state written before the Barrier Buster
-// fields existed can load mid-game. Both fields feed arithmetic, where undefined
-// becomes NaN, so normalize them here, at the only read path. Zero means no token.
-function withBarrierDefaults(state: GameState): GameState {
+// --- Lobby invalidation: mirrored from backend/src/common/channels.ts ---
+// Every write to a match:* hash below can change the lobby list or somebody's
+// rejoin banner, so it publishes here. The backend's broadcaster answers by
+// re-reading one snapshot and diffing it per viewer, so the message carries no
+// payload; a missed publish is repaired by its 30 s tick.
+const ROOMS_CHANGED_CHANNEL = 'rooms:changed';
+
+// A live room survives a redeploy, so a state written before the Wall Breaker
+// fields existed can load mid-game. Every one of them feeds arithmetic, where
+// undefined becomes NaN, so normalize them here, at the only read path. Zero means
+// no token / no tally.
+// One legacy-state default: a game state written before the key-shift mutator
+// existed has no count at all, and the engine must read it as the standard room
+// rather than an undefined that silently compares unequal to every schedule.
+function withWallBreakerDefaults(state: GameState): GameState {
   for (const player of state.players) {
-    if (player.barrierTokens === undefined) player.barrierTokens = 0;
-    if (player.stats.barrierBreaks === undefined) player.stats.barrierBreaks = 0;
+    if (player.wallBreakerTokens === undefined) player.wallBreakerTokens = 0;
+    const stats = player.stats;
+    // Counters that arrived with the match-history row.
+    if (stats.clashDefendsWon === undefined) stats.clashDefendsWon = 0;
+    if (stats.clashAttacksWon === undefined) stats.clashAttacksWon = 0;
+    if (stats.clashWallBattlesWon === undefined) stats.clashWallBattlesWon = 0;
+    if (stats.threeSixes === undefined) stats.threeSixes = 0;
+    if (stats.clashAttacksLost === undefined) stats.clashAttacksLost = 0;
+    if (stats.clashDefendsLost === undefined) stats.clashDefendsLost = 0;
+    if (stats.piecesLost === undefined) stats.piecesLost = 0;
+    if (stats.clashWallsAttacked === undefined) stats.clashWallsAttacked = 0;
+    if (stats.clashWallsDefended === undefined) stats.clashWallsDefended = 0;
   }
+  if (state.clashKeyShift !== 1 && state.clashKeyShift !== 2) state.clashKeyShift = 0;
+  // A room written before the attack animations existed has no flag: it reads as off, the
+  // standard room (a positive flag, so an absent field is plain).
+  if (state.captureFx !== true) state.captureFx = false;
+  // A room written before the channel existed has no ledger: no blocks reads as
+  // no cuts, which is the lobby's own default.
+  if (!Array.isArray(state.blockedPairs)) state.blockedPairs = [];
   return state;
 }
 
@@ -92,26 +124,41 @@ export class RedisGameStore {
   }
 
   // Create a new game, all 16 pieces in prison. Only `activeColors` seats get
-  // PlayerMeta entries. The three room rules are frozen here: clash off, free exit
-  // off, stars protecting. The lobby can change them only while WAITING.
+  // PlayerMeta entries, one per chosen colour and in the persisted order — that
+  // list is seat identity (a skipped corner stays skipped), not the rotation,
+  // which is colour order. The room rules are frozen here: clash off, free
+  // exit off, stars protecting. The lobby can change them only while WAITING.
   async createGame(
     gameId: string,
     clashMode = false,
     activeColors: PlayerColor[] = COLORS,
     noSafeZones = false,
     freeExit = false,
+    // Sixth rule, last so every existing positional call keeps its meaning: the
+    // key-shift mutator's switch count for this room.
+    clashKeyShift: 0 | 1 | 2 = 0,
+    // Seventh rule, also last and defaulting off (the standard room): the attack
+    // animations, independent of clash mode.
+    captureFx = false,
   ): Promise<void> {
     const pieces: Piece[] = [];
     for (const color of COLORS) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < PIECES_PER_PLAYER; i++) {
         pieces.push({ id: `${color}-${i}`, color, step: 0, isInGoal: false, isInBase: true });
       }
     }
 
+    // One seat per chosen colour. The list order is seat identity, which is what
+    // keeps a skipped corner skipped; the rotation is colour order and the start
+    // gate writes it (firstActiveColor).
     const players: PlayerMeta[] = activeColors.map((color) => ({
       color,
       status: 'inactive',
-      username: color === 'blue' ? 'You' : color.charAt(0).toUpperCase() + color.slice(1),
+      // A placeholder only: the join path writes the real `username`/`displayName`
+      // for whichever seat connects (bots included). No seat is special here any
+      // more, so blue gets the same label as the other three: the host owns the
+      // corner they picked when the room was created, which is not always blue.
+      username: color.charAt(0).toUpperCase() + color.slice(1),
       isBot: false,
       isConnected: false,
       hasAvatarPhoto: false,
@@ -120,17 +167,23 @@ export class RedisGameStore {
       consecutiveSixes: 0,
       bonusRoll: false,
       isFinished: false,
-      // One Barrier Buster token is dealt at game start: it buys the prison exit's
-      // landing on a barrier the roll reaches exactly. A clash won against a single
-      // defender pays one back, up to BARRIER_BUSTER_TOKEN_CAP (clash-engine.ts).
-      barrierTokens: STARTING_BUSTER_TOKENS,
+      // One Wall Breaker token is dealt at game start: it buys the prison exit's
+      // landing on a wall the roll reaches exactly. A clash won against a single
+      // defender pays one back, up to WALL_BREAKER_TOKEN_CAP (clash-engine.ts).
+      wallBreakerTokens: STARTING_WALL_BREAKER_TOKENS,
       stats: {
         turns: 0,
         captures: 0,
         piecesInGoal: 0,
-        clashDefends: 0,
+        clashDefendsWon: 0,
         clashAttacksWon: 0,
-        barrierBreaks: 0,
+        clashAttacksLost: 0,
+        clashDefendsLost: 0,
+        clashWallBattlesWon: 0,
+        threeSixes: 0,
+        piecesLost: 0,
+        clashWallsAttacked: 0,
+        clashWallsDefended: 0,
       },
     }));
 
@@ -138,7 +191,12 @@ export class RedisGameStore {
       id: gameId,
       pieces,
       players,
-      currentTurn: activeColors[0] ?? 'blue',
+      // A placeholder until the start gate writes the real first mover
+      // (firstActiveColor, colour order): the room is still `waiting` here, and a
+      // game cannot start before every seat has joined. Same rule as the gate, so a
+      // waiting room never advertises a colour that will not open: `activeColors` is
+      // seat identity (claim order), and a seat index never decides who moves first.
+      currentTurn: COLORS.find((c) => activeColors.includes(c)) ?? 'blue',
       consecutiveSixes: 0,
       moveCounter: 0,
       turnPhase: 'WAITING_FOR_ROLL',
@@ -150,6 +208,8 @@ export class RedisGameStore {
       clashMode,
       noSafeZones,
       freeExit,
+      clashKeyShift,
+      captureFx,
     };
 
     await this.saveGameState(gameId, state);
@@ -159,32 +219,55 @@ export class RedisGameStore {
   async loadGameState(gameId: string): Promise<GameState | null> {
     const data = await this.client.hget(this.gameKey(gameId), 'state');
     if (!data) return null;
-    return withBarrierDefaults(JSON.parse(data) as GameState);
+    return withWallBreakerDefaults(JSON.parse(data) as GameState);
   }
 
   // Save the entire GameState to Redis (single operation)
   async saveGameState(gameId: string, state: GameState): Promise<void> {
     await this.client.hset(this.gameKey(gameId), 'state', JSON.stringify(state));
-    await this.client.expire(this.gameKey(gameId), 86400);
+    await this.client.expire(this.gameKey(gameId), GAME_STATE_TTL_S);
   }
 
-  // Move history (separate, not part of main state)
-  async recordMove(
-    gameId: string,
-    move: {
-      ply: number;
-      color: PlayerColor;
-      diceValue: number;
-      pieceId: PieceId;
-      from: number;
-      to: number;
-      captured: boolean;
-      enteredHome: boolean;
-      timestamp: number;
-    },
-  ): Promise<void> {
-    await this.client.lpush(this.movesKey(gameId), JSON.stringify(move));
-    await this.client.ltrim(this.movesKey(gameId), 0, 199);
+  // --- the room channel (M3) ---------------------------------------------------
+  // Its two keys are the room's own, beside `game:<id>`: one list and one counter,
+  // each with the state's own `GAME_STATE_TTL_S` life, so chat volume can never evict
+  // live state and an idle room's transcript lapses with the room that wrote it. No
+  // publish: the fan-out is the engine's own room emit.
+  async nextChatSeq(gameId: string): Promise<number> {
+    const key = chatSeqKey(gameId);
+    const seq = await this.client.incr(key);
+    await this.client.expire(key, GAME_CHAT_TTL_S);
+    return seq;
+  }
+
+  async appendChat(gameId: string, line: ChatLine): Promise<void> {
+    const key = chatLogKey(gameId);
+    // Push then trim: the list is the transcript and the trim is its retention, so
+    // there is no deletion story and no second key to keep in step.
+    await this.client.lpush(key, JSON.stringify(line));
+    await this.client.ltrim(key, 0, GAME_CHAT_MAX_LINES - 1);
+    await this.client.expire(key, GAME_CHAT_TTL_S);
+  }
+
+  // The transcript, oldest first, which is the order a log is painted in and the
+  // order a row stores it in. A malformed line is dropped, never surfaced.
+  async chatTail(gameId: string): Promise<ChatLine[]> {
+    const raw = await this.client.lrange(chatLogKey(gameId), 0, GAME_CHAT_MAX_LINES - 1);
+    const lines: ChatLine[] = [];
+    for (const line of raw) {
+      const parsed = parseChatLine(line);
+      if (parsed) lines.push(parsed);
+    }
+    return lines.reverse();
+  }
+
+  // The room's chat sequence as it stands, without spending one. The block ledger
+  // stamps a cut with the sequence of the first line the pair must not see, which is
+  // this number plus one (the counter is incremented before a line is built).
+  async currentChatSeq(gameId: string): Promise<number> {
+    const raw = await this.client.get(chatSeqKey(gameId));
+    const seq = raw ? parseInt(raw, 10) : 0;
+    return Number.isFinite(seq) ? seq : 0;
   }
 
   // Publish state change to all subscribers
@@ -231,9 +314,21 @@ export class RedisGameStore {
     return Object.keys(data).length > 0 ? data : null;
   }
 
+  // Announce a match:* write to the backend's broadcaster. Best effort: the
+  // lobby is derived state, and a failed publish must never fail the move or the
+  // join that caused it (the broadcaster's repair tick covers the gap).
+  private async notifyRoomsChanged(): Promise<void> {
+    try {
+      await this.client.publish(ROOMS_CHANGED_CHANNEL, '1');
+    } catch (error) {
+      console.error('Failed to publish rooms:changed:', error);
+    }
+  }
+
   // Update specific fields in the match metadata hash
   async updateMatchData(gameId: string, fields: Record<string, string>): Promise<void> {
     await this.client.hmset(this.matchKey(gameId), fields);
+    await this.notifyRoomsChanged();
   }
 
   // SCAN all match metadata hashes.
@@ -248,15 +343,14 @@ export class RedisGameStore {
     return keys;
   }
 
-  // SCAN all game state hashes. The `:moves` lists share the `game:` prefix and
-  // are filtered out: they are lists, and HGET on a list is a type error.
+  // SCAN all game state hashes.
   async scanGameKeys(): Promise<string[]> {
     const keys: string[] = [];
     let cursor = '0';
     do {
       const [nextCursor, batch] = await this.client.scan(cursor, 'MATCH', 'game:*', 'COUNT', 100);
       cursor = nextCursor;
-      keys.push(...batch.filter((k) => !k.endsWith(':moves')));
+      keys.push(...batch);
     } while (cursor !== '0');
     return keys;
   }
@@ -266,7 +360,10 @@ export class RedisGameStore {
   // timer for the remainder of the window instead of restarting it.
   async setIdleSince(gameId: string, now: number): Promise<number> {
     const written = await this.client.hsetnx(this.matchKey(gameId), 'idleSince', now.toString());
-    if (written === 1) return now;
+    if (written === 1) {
+      await this.notifyRoomsChanged();
+      return now;
+    }
     const existing = await this.client.hget(this.matchKey(gameId), 'idleSince');
     return existing ? parseInt(existing, 10) : now;
   }
@@ -274,6 +371,7 @@ export class RedisGameStore {
   // Clear the idle stamp (room has ≥ 2 seated players again).
   async clearIdleSince(gameId: string): Promise<void> {
     await this.client.hdel(this.matchKey(gameId), 'idleSince');
+    await this.notifyRoomsChanged();
   }
 
   // Who played a colour, used for the end-of-game result
@@ -283,10 +381,7 @@ export class RedisGameStore {
 
   async setSeatUser(gameId: string, color: PlayerColor, userId: string): Promise<void> {
     await this.client.hset(this.matchKey(gameId), this.seatUserField(color), userId);
-  }
-
-  async clearSeatUser(gameId: string, color: PlayerColor): Promise<void> {
-    await this.client.hdel(this.matchKey(gameId), this.seatUserField(color));
+    await this.notifyRoomsChanged();
   }
 
   seatUserFrom(matchData: Record<string, string> | null, color: PlayerColor): string | undefined {
@@ -294,34 +389,27 @@ export class RedisGameStore {
   }
 
   // FREE a non-host seat on abort: delete the slot from the match hash so the room
-  // can hand it to someone else. The host seat is never cleared.
+  // can hand it to someone else. The host seat is never cleared here: the host is
+  // `hostId`, and their colour's slot is not always slot 1, and the host's own
+  // waiting-room Abort closes the room instead of freeing a corner in it.
   async clearMatchSeat(gameId: string, color: PlayerColor): Promise<void> {
     const data = await this.getMatchData(gameId);
     if (!data) return;
-    if (data.player1_color === color) return; // never clear the host's seat
-
     const slotIndex = COLORS.indexOf(color);
-    if (slotIndex <= 0) return; // unknown color or host slot
+    if (slotIndex === -1) return; // unknown colour
+    if (data[`player${slotIndex + 1}_id`] === data.hostId) return; // never clear the host's seat
     await this.client.hdel(
       this.matchKey(gameId),
       `player${slotIndex + 1}_id`,
       `player${slotIndex + 1}_color`,
-      `player${slotIndex + 1}_left`,
+      // The seat's kind goes with its identity: a slot that is reused must not
+      // inherit "this is a bot" from the occupant it had before.
+      `player${slotIndex + 1}_isBot`,
       this.seatUserField(color),
     );
-    await this.setIdleSince(gameId, Date.now());
-  }
-
-  // RESERVE a non-host seat when a player leaves without aborting: keep the id and
-  // colour so a rejoin returns to the same seat, and set `player<N>_left` so the
-  // seat is not counted as seated.
-  async reserveMatchSeat(gameId: string, color: PlayerColor): Promise<void> {
-    const data = await this.getMatchData(gameId);
-    if (!data) return;
-    if (data.player1_color === color) return; // host keeps a live seat
-    const slotIndex = COLORS.indexOf(color);
-    if (slotIndex <= 0) return; // unknown colour or host slot
-    await this.client.hset(this.matchKey(gameId), `player${slotIndex + 1}_left`, '1');
+    await this.notifyRoomsChanged();
+    // A freed seat can leave the room below quorum, so the idle clock starts (or
+    // restarts) from this release rather than from an earlier episode.
     await this.setIdleSince(gameId, Date.now());
   }
 
@@ -329,11 +417,12 @@ export class RedisGameStore {
   async abortMatch(gameId: string): Promise<void> {
     await this.client.hset(this.matchKey(gameId), 'status', 'ABORTED');
     await this.client.expire(this.matchKey(gameId), 3600);
+    await this.notifyRoomsChanged();
   }
 
-  // Delete the engine-side game state/moves for a match.
+  // Delete the engine-side game state for a match.
   async deleteGame(gameId: string): Promise<void> {
-    await this.client.del(this.gameKey(gameId), this.movesKey(gameId));
+    await this.client.del(this.gameKey(gameId));
   }
 
   // Resolve a guest handshake token. The backend's record is the authority for the
@@ -395,8 +484,5 @@ export class RedisGameStore {
   }
   private gameKey(gameId: string): string {
     return `game:${gameId}`;
-  }
-  private movesKey(gameId: string): string {
-    return `game:${gameId}:moves`;
   }
 }

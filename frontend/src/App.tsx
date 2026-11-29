@@ -8,6 +8,7 @@ import { Lobby } from './pages/Lobby';
 import { LudoLobby } from './pages/LudoLobby';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
+import { Squads } from './pages/Squads';
 import { Profile } from './pages/Profile';
 import { TwoFactor } from './pages/TwoFactor';
 import { ForgotPassword } from './pages/ForgotPassword';
@@ -17,9 +18,9 @@ import { LegalPage } from './pages/LegalPage';
 import { navigate, useRoute } from './router';
 import { AppProvider, useApp } from './store';
 import { NotificationsProvider, useNotifications } from './hooks/useNotifications';
-import { NotificationToasts } from './components/NotificationToast';
+import { NotificationDigest, NotificationToasts } from './components/NotificationToast';
 
-/** All routes render full-screen. */
+// All routes render full-screen.
 const FULL_ROUTES: Record<string, () => ReactNode> = {
   '/home': () => <Home />,
   '/leaderboard': () => <Leaderboard />,
@@ -32,6 +33,10 @@ const FULL_ROUTES: Record<string, () => ReactNode> = {
   '/reset-password': () => <ResetPassword />,
   '/verify-email': () => <VerifyEmail />,
   '/gamelobby': () => <LudoLobby />,
+  // The four squads of the era the theme is in: a page off the lobby, not a tab in
+  // it (34, item 2). It sits beside the lobby rather than under it because it has
+  // no state of its own — no room, no seat, nothing to resume.
+  '/squads': () => <Squads />,
   '/gamelobby/table': () => <Lobby />,
   // The guest setup screen: the same seat/bot/rules controls, no session, and
   // its launch posts the public guest endpoint instead of /api/match/create.
@@ -41,7 +46,7 @@ const FULL_ROUTES: Record<string, () => ReactNode> = {
   '/terms': () => <LegalPage initialDoc="terms" />,
 };
 
-/** Public routes, can be reached wihout a session */
+// Public routes, can be reached wihout a session
 const PUBLIC_ROUTES = new Set([
   '/login',
   '/signup',
@@ -54,15 +59,15 @@ const PUBLIC_ROUTES = new Set([
   '/terms',
 ]);
 
-/** Routes reached by an emailed account action rather than by browsing. A
- * signed-in user must still see them: most such arrivals are recognizable from
- * the query string, but the router cannot see a URL fragment. */
+// Routes reached by an emailed account action rather than by browsing. A
+// signed-in user must still see them: most such arrivals are recognizable from
+// the query string, but the router cannot see a URL fragment.
 const ACCOUNT_ACTION_ROUTES = new Set(['/verify-email', '/reset-password']);
 
 function Screen() {
   const { path, query } = useRoute();
   const { user, authReady, activeMatch } = useApp();
-  const { toasts, dismissToast } = useNotifications();
+  const { toasts, dismissToast, digest, dismissDigest, openBell } = useNotifications();
   const known = path in FULL_ROUTES;
   // /game is public only for a guest handoff held in memory. A guest has no
   // session, so the usual "must be signed in" gate would bounce them to /login
@@ -90,6 +95,15 @@ function Screen() {
     <>
       {path === '/game' ? <Game key={query.get('gameId') ?? 'game'} /> : FULL_ROUTES[path]()}
       {user && <NotificationToasts toasts={toasts} onDismiss={dismissToast} />}
+      {user && (
+        <NotificationDigest
+          report={digest}
+          // Above whichever transient toasts are on screen (they stack from 28).
+          bottom={28 + Math.min(toasts.length, 3) * 150}
+          onOpen={openBell}
+          onDismiss={dismissDigest}
+        />
+      )}
     </>
   );
 }

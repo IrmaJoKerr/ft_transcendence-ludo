@@ -1,43 +1,41 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma.service';
 import { NotificationService } from '../notification/notification.service';
-import { secret } from '../secrets';
-import Redis from 'ioredis';
-import { isBotUserId } from '../common/botname-enforce';
-import { pairKey, isFriendPair, isBlockedPair } from '../friends/friendship-pair';
+import type Redis from 'ioredis';
+import { REDIS_CLIENT } from '../common/redis-client';
+import { publishRoomsChanged } from '../common/channels';
+import { pairKey } from '../friends/friendship-pair';
 import { isEngineGameStarted, isSeatFinalized } from './seat-finalization';
-import { hasLiveMatch } from './active-game';
+import { findSeatedMatch, ENDED_MATCH_STATUSES } from './active-game';
 import { ENGINE_WS_URL } from './match.creator.service';
 import { readRoomRules } from './room-rules';
 import { signEngineToken } from './engine-token.util';
-
-const SLOT_COLORS = ['blue', 'red', 'green', 'yellow'];
+import { GAME_STATE_TTL_S } from '../__shared__/timing.constants';
+import { SLOT_COLORS } from './slot-colors';
 
 @Injectable()
 // Per-player match actions: joining, rejoining, inviting friends, ready
 // checks, exiting, and marking matches started. Edits the match:* hashes
 // in Redis. Used by MatchService.
 export class MatchPlayerService {
-  // Redis client for match:* game hashes and ready:<gameId> sets.
-  private redis: Redis;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly notificationService: NotificationService,
-  ) {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
-    this.redis.on('error', (error) => {
-      console.error('Redis error:', error.message);
-    });
-  }
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
 
-  // Join an existing WAITING match by filling the next empty slot.
-  async joinMatch(gameId: string, userId: string) {
+  // Join an existing WAITING match at one corner. The joiner chooses it (`color`) and
+  // the claim is final: no default, no swap afterwards.
+  async joinMatch(gameId: string, userId: string, color: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
       throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
@@ -48,13 +46,13 @@ export class MatchPlayerService {
     );
     if (seatedSlot !== -1) return this.rejoin(gameId, userId);
 
-    // Strict lock: a caller with a live match must not open a second room, even
-    // one they used to play in.
-    if (await this.hasActiveMatch(userId)) {
+    // One seat at a time: a waiting lobby locks like a live game, so joining
+    // elsewhere means leaving the seat you hold first.
+    if (await findSeatedMatch(this.redis, userId)) {
       throw new ForbiddenException({
-        code: 'MATCH_ACTIVE_GAME',
+        code: 'MATCH_ALREADY_SEATED',
         message:
-          'You already have an active game. Leave it before creating or joining a new match.',
+          'You are already seated in a game. Return to it, or click Abort to leave it before creating or joining another.',
       });
     }
 
@@ -85,17 +83,38 @@ export class MatchPlayerService {
     if (occupiedIds.length >= maxSeats)
       throw new ForbiddenException({ code: 'MATCH_ROOM_FULL', message: 'Room is full' });
 
-    const slotIndex = !data.player2_id ? 1 : !data.player3_id ? 2 : 3;
-    const slotKey = `player${slotIndex + 1}`;
-    const assignedColor = SLOT_COLORS[slotIndex];
+    // A block refuses the next seating, both ways round (queue item 3's lobby
+    // half). It is the same gate for `joinByInvite`, which routes through here.
+    await this.assertNoBlockedSeat(occupiedIds, userId);
 
-    await this.redis.hset(
-      `match:${gameId}`,
-      `${slotKey}_id`,
-      userId,
-      `${slotKey}_color`,
-      assignedColor,
-    );
+    // A claimed colour is a seat: it lands at that colour's own slot, and nothing
+    // else may take it. There is no fallback slot.
+    const colorSlot = new Map<string, number>(SLOT_COLORS.map((c, i) => [c, i + 1]));
+    const slot = colorSlot.get(color);
+    if (!slot || slot > maxSeats) {
+      throw new BadRequestException({
+        code: 'MATCH_INVALID_COLOR',
+        message: `color is required and must be one of ${SLOT_COLORS.slice(0, maxSeats).join(', ')}`,
+      });
+    }
+    const slotIndex = slot - 1;
+    const assignedColor = color;
+    const slotKey = `player${slotIndex + 1}`;
+
+    // HSETNX is the whole claim protocol: two joiners racing for one colour produce
+    // one seat and one MATCH_COLOR_TAKEN, never a silent overwrite. The colour field
+    // is written after the id, so a failed claim leaves nothing behind; a missing
+    // colour field reads back as that slot's own colour anyway.
+    const claimed = await this.redis.hsetnx(`match:${gameId}`, `${slotKey}_id`, userId);
+    if (!claimed) {
+      throw new ConflictException({
+        code: 'MATCH_COLOR_TAKEN',
+        message: 'That color was just taken',
+      });
+    }
+    await this.redis.hset(`match:${gameId}`, `${slotKey}_color`, assignedColor);
+    // A seat taken is a lobby/mine change for everyone.
+    await publishRoomsChanged(this.redis);
 
     const username = await this.resolveUsername(userId);
     const displayName = await this.resolveDisplayName(userId);
@@ -122,19 +141,52 @@ export class MatchPlayerService {
     };
   }
 
+  // A block refuses the next seating, both ways round: the blocker is told which of
+  // their own blocks did it (`MATCH_SEAT_BLOCKED`, and it names nothing they do not
+  // already know), the blocked party gets the list's neutral refusal, because a block is
+  // never announced. Rejoin and my-rooms stay open: a seat already taken is a different
+  // room than a seat being claimed, and a block placed inside a match never ejects
+  // anybody (the waiting room included; the host's remedy is ABORT).
+  private async assertNoBlockedSeat(slotIds: string[], userId: string): Promise<void> {
+    if (slotIds.length === 0) return;
+    const rows = await this.prisma.db.friendship.findMany({
+      where: { pairKey: { in: slotIds.map((id) => pairKey(userId, id)) } },
+      select: { user1Id: true, user1Status: true, user2Status: true },
+    });
+    for (const row of rows) {
+      if (row.user1Status !== 'blocked' && row.user2Status !== 'blocked') continue;
+      const callerIsUser1 = row.user1Id === userId;
+      const callerBlocked = (callerIsUser1 ? row.user1Status : row.user2Status) === 'blocked';
+      throw new ForbiddenException(
+        callerBlocked
+          ? { code: 'MATCH_SEAT_BLOCKED', message: 'You blocked a player in this room' }
+          : { code: 'MATCH_ROOM_UNAVAILABLE', message: 'Room is not available' },
+      );
+    }
+  }
+
   // Rejoin a match the user is already seated in (fresh token, no new slot).
   async rejoin(gameId: string, userId: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
       throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
 
-    // Strict lock: you may not join a second room while your current match is
-    // still live (rejoining your own live room is fine).
-    if (await this.hasActiveMatchExcept(userId, gameId)) {
+    // A closed room is not a room. The hash outlives the game by its short TTL, but
+    // the engine state behind it is gone (teardownRoom deletes it), so a token minted
+    // here would point into nothing. A WAITING room never carries one of these
+    // statuses, so the seat reclaim below is untouched.
+    if (ENDED_MATCH_STATUSES.includes(data.status)) {
+      throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
+    }
+
+    // One seat at a time: a waiting lobby locks exactly like a live game, so
+    // playing elsewhere means releasing this seat first (rejoining this room is not
+    // a second seat, which is what exceptGameId says).
+    if (await findSeatedMatch(this.redis, userId, gameId)) {
       throw new ForbiddenException({
-        code: 'MATCH_ACTIVE_GAME',
+        code: 'MATCH_ALREADY_SEATED',
         message:
-          'You already have an active game. Leave it before creating or joining a new match.',
+          'You are already seated in a game. Return to it, or click Abort to leave it before creating or joining another.',
       });
     }
 
@@ -157,10 +209,6 @@ export class MatchPlayerService {
         message: 'Your seat in this game is gone and cannot be reclaimed',
       });
     }
-
-    // Reclaiming the seat clears the reservation flag a "returned to lobby" leave
-    // set, so the room counts this player again and the idle-abort stops applying.
-    await this.redis.hdel(`match:${gameId}`, `player${slotIndex + 1}_left`);
 
     const color = data[`player${slotIndex + 1}_color`] || SLOT_COLORS[slotIndex];
     const username = await this.resolveUsername(userId);
@@ -189,9 +237,14 @@ export class MatchPlayerService {
     };
   }
 
-  // Seat a friend into an existing WAITING PvP room and stage an
-  // `invite:{friendId}` record for their client's next poll.
-  async inviteFriendToGame(gameId: string, hostId: string, friendId: string) {
+  // Can this room take a friend right now? The room's own preconditions and nothing
+  // else: the friendship gate, the invite record and the notification all belong to
+  // FriendsService.inviteToRoom, which is this method's only caller — one gate for
+  // every room-invite surface instead of one per entry point.
+  //
+  // The seat is deliberately not created here: a seat owns a colour, so the friend
+  // claims one from the palette when they accept (POST api/match/join/:code).
+  async assertInvitableRoom(gameId: string, hostId: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
       throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
@@ -217,50 +270,27 @@ export class MatchPlayerService {
         message: 'You are not a player in this game',
       });
 
-    const pair = await this.prisma.db.friendship.findUnique({
-      where: { pairKey: pairKey(hostId, friendId) },
-    });
-    if (pair && isBlockedPair(pair))
-      throw new ForbiddenException({
-        code: 'FRIEND_BLOCKED',
-        message: 'Cannot invite - user is blocked',
-      });
-    if (!pair || !isFriendPair(pair))
-      throw new ForbiddenException({
-        code: 'NOT_FRIENDS_WITH_USER',
-        message: 'You are not friends with this user',
-      });
-
-    const friendSeat = await this.joinMatch(gameId, friendId);
-    const fromUsername = (await this.resolveUsername(hostId)) ?? 'A friend';
-
-    await this.redis.set(
-      `invite:${friendId}`,
-      JSON.stringify({
-        gameId: friendSeat.gameId,
-        token: friendSeat.token,
-        engineUrl: friendSeat.engineUrl,
-        color: friendSeat.color,
-        inviteCode: data.inviteCode || undefined,
-        fromUsername,
-        createdAt: Date.now(),
-      }),
-      'EX',
-      300,
-    );
-
-    // Push real-time notification to the friend via SSE / Redis pub/sub
-    await this.notificationService.notify(friendId, 'game_invite', {
-      gameId: friendSeat.gameId,
-      token: friendSeat.token,
-      engineUrl: friendSeat.engineUrl,
-      color: friendSeat.color,
+    return {
+      gameId,
       inviteCode: data.inviteCode || undefined,
-      fromUsername,
       playerCount: parseInt(data.playerCount || '4', 10),
-    });
+    };
+  }
 
-    return { gameId: friendSeat.gameId };
+  // Is this room still open to be joined? Read by the challenge record: a challenge
+  // whose room has started (the friend joined, or the host began) or ended is spent,
+  // so the sender may challenge that friend again.
+  async isWaitingRoom(gameId: string): Promise<boolean> {
+    return (await this.redis.hget(`match:${gameId}`, 'status')) === 'WAITING';
+  }
+
+  // Does this account hold a seat anywhere right now, waiting room included? The
+  // challenge accept asks it of the challenger (19.6): the room is created at the
+  // accept, so the create gate has not run against the challenger yet and the
+  // question has to be asked here instead. Nothing is exempt — the room the accept
+  // is about to make does not exist yet.
+  async seatedMatch(userId: string): Promise<boolean> {
+    return Boolean(await findSeatedMatch(this.redis, userId));
   }
 
   // Toggle the ready flag for a player in a WAITING match.
@@ -287,7 +317,7 @@ export class MatchPlayerService {
     } else {
       current.add(userId);
     }
-    await this.redis.set(readyKey, JSON.stringify(Array.from(current)), 'EX', 86400);
+    await this.redis.set(readyKey, JSON.stringify(Array.from(current)), 'EX', GAME_STATE_TTL_S);
 
     const readyCount = current.size;
     const totalPlayers = [
@@ -331,18 +361,21 @@ export class MatchPlayerService {
     const slotKey = slotMap[userId];
     if (slotKey) {
       await this.redis.hdel(`match:${gameId}`, slotKey, slotKey.replace('_id', '_color'));
+      await publishRoomsChanged(this.redis);
     }
 
     const readyKey = `ready:${gameId}`;
     const current = new Set<string>(JSON.parse((await this.redis.get(readyKey)) ?? '[]'));
     current.delete(userId);
-    await this.redis.set(readyKey, JSON.stringify(Array.from(current)), 'EX', 86400);
+    await this.redis.set(readyKey, JSON.stringify(Array.from(current)), 'EX', GAME_STATE_TTL_S);
 
     return { gameId };
   }
 
-  // Cancel (abort) a match, setting its status to ABORTED. Quitting stays
-  // unscored: End Game records no result.
+  // Cancel (abort) a match, setting its status to ABORTED. Host only, and only
+  // while the room is still waiting: aborting a live game is a seat departure (the
+  // board's `end_game`), never a room-wide status flip from an HTTP call. Quitting
+  // stays unscored: End Game records no result.
   async cancelGame(gameId: string, userId: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
@@ -359,8 +392,24 @@ export class MatchPlayerService {
         message: 'You are not a player in this game',
       });
 
+    // The room's rules and its life belong to its host (row 2 of the leave/abort
+    // matrix): a participant leaves by vacating their own seat.
+    if (data.hostId !== userId)
+      throw new ForbiddenException({
+        code: 'MATCH_HOST_ONLY',
+        message: 'Only the host can close the room',
+      });
+
+    // A started game is not a room to cancel: it is a game to leave, seat by seat.
+    if (data.status !== 'WAITING')
+      throw new ForbiddenException({
+        code: 'MATCH_ALREADY_STARTED',
+        message: 'Game already started',
+      });
+
     await this.redis.hset(`match:${gameId}`, 'status', 'ABORTED');
     await this.redis.expire(`match:${gameId}`, 3600);
+    await publishRoomsChanged(this.redis);
 
     // Notify the other human players that the match was aborted.
     await this.notifyMatchAbort(gameId, data, userId);
@@ -368,15 +417,25 @@ export class MatchPlayerService {
     return { gameId };
   }
 
-  // Notify the other human players when a match is aborted. The payload keeps
-  // the `reason` field ('cancel') for wire stability with older clients.
+  // Notify the other players when a match is aborted. The payload keeps the
+  // `reason` field ('cancel') for wire stability with older clients.
   private async notifyMatchAbort(gameId: string, data: Record<string, string>, actorId: string) {
     const actor = await this.prisma.db.user.findUnique({
       where: { id: actorId },
       select: { username: true },
     });
+    // A bot seat has nobody to tell. `player<N>_isBot` is what says so: the
+    // creator writes it beside the seat, and the engine and the post-game report
+    // read the same flag. So this is a test of the seat, not of the shape of its
+    // id: a seat without the flag is an account (a human, or a guest mint).
+    const botSeats = new Set(
+      [1, 2, 3, 4]
+        .filter((slot) => data[`player${slot}_isBot`] === 'true')
+        .map((slot) => data[`player${slot}_id`])
+        .filter((id): id is string => !!id),
+    );
     const targets = [data.player1_id, data.player2_id, data.player3_id, data.player4_id].filter(
-      (id): id is string => !!id && id !== actorId && !isBotUserId(id),
+      (id): id is string => !!id && id !== actorId && !botSeats.has(id),
     );
 
     for (const targetId of targets) {
@@ -402,11 +461,14 @@ export class MatchPlayerService {
 
     await this.redis.hset(`match:${gameId}`, 'status', 'ACTIVE');
     await this.redis.hsetnx(`match:${gameId}`, 'startedAt', Date.now().toString());
+    await publishRoomsChanged(this.redis);
     return { message: 'Game marked active', gameId };
   }
 
+  // The caller's account name for an engine token. A lookup, not a bot test: the
+  // only ids that reach these two methods are accounts (the JWT's own `uid`, or a
+  // friend's id from a `Friendship` row), so an unknown one just resolves to null.
   private async resolveUsername(userId: string): Promise<string | null> {
-    if (isBotUserId(userId)) return null;
     const user = await this.prisma.db.user.findUnique({
       where: { id: userId },
       select: { username: true },
@@ -415,23 +477,10 @@ export class MatchPlayerService {
   }
 
   private async resolveDisplayName(userId: string): Promise<string | undefined> {
-    if (isBotUserId(userId)) return undefined;
     const user = await this.prisma.db.user.findUnique({
       where: { id: userId },
       select: { displayName: true },
     });
     return user?.displayName ?? undefined;
-  }
-
-  // Whether the caller holds a seat in a live game right now: the strict state
-  // lock. While one is live the caller must not open or enter a second room.
-  private async hasActiveMatch(userId: string): Promise<boolean> {
-    return hasLiveMatch(this.redis, userId);
-  }
-
-  // Like hasActiveMatch, but the room the caller is trying to rejoin does not
-  // count: rejoining your own live room must still work.
-  private async hasActiveMatchExcept(userId: string, exceptGameId: string): Promise<boolean> {
-    return hasLiveMatch(this.redis, userId, exceptGameId);
   }
 }

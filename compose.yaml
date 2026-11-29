@@ -56,6 +56,11 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      # `common/` sits outside every image's context (each tree is its own), so it
+      # arrives as a named context and one `COPY --from=shared` puts it at
+      # `src/__shared__`, where the tree's `prebuild` finds it already there.
+      additional_contexts:
+        shared: ./common
     container_name: backend
     restart: unless-stopped
     env_file: .env
@@ -77,6 +82,18 @@ services:
         condition: service_healthy
     networks:
       - transcendence_network
+    # Least privilege, as defence in depth: the image already runs as the
+    # unprivileged `node` user (backend/Dockerfile), and here the process gets no
+    # Linux capability at all and no way to gain one, so a compromise of the app
+    # or of an image decoder cannot escalate. The memory cap bounds a
+    # decompression bomb that slips past the decoder's own pixel limit: Node's
+    # heap is sized from this limit, so the container is OOM-killed (and
+    # restarted) rather than taking the host down with it.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
     # `make dev` runs `compose watch`: no bind mount here, so on a source
     # change compose rebuilds the image and recreates the container instead
     # of syncing files into a running one.
@@ -95,6 +112,11 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      # Same image as `backend`, so it needs the same named context: without it
+      # BuildKit reads `shared` as an image name and the build dies on
+      # `pull access denied` before it ever reaches the COPY.
+      additional_contexts:
+        shared: ./common
     container_name: studio
     restart: unless-stopped
     # Skip docker-entrypoint.sh: it re-runs `prisma db push`, which races
@@ -127,6 +149,9 @@ services:
     build:
       context: ./backend/app/ludo-engine
       dockerfile: Dockerfile
+      # Same named context as the backend's: see the comment there.
+      additional_contexts:
+        shared: ./common
     container_name: ludo-engine
     restart: unless-stopped
     networks:
@@ -176,6 +201,10 @@ services:
     volumes:
       - spa_dist:/export
       - ./frontend:/app
+      # `common/src` from the host, for the tree's own `prebuild` sync: the source
+      # arrives as a bind mount (not in the image), so the copy inside `src/__shared__`
+      # has to be regenerated from here on every build.
+      - ./common:/common:ro
       # Anonymous volume: keeps the image's node_modules from being shadowed
       # by the bind mount above, which has none on the host.
       - /app/node_modules
@@ -203,6 +232,9 @@ services:
       - "8080:8080"
     volumes:
       - ./frontend:/app
+      # See the `frontend` service's note: the HMR server reads source from this bind
+      # mount, so `src/__shared__` is synced from `/common` at every start.
+      - ./common:/common:ro
       # Anonymous volume: keeps the image's node_modules from being shadowed by
       # the bind mount above, which has none on the host.
       - /app/node_modules

@@ -29,3 +29,12 @@ export const TOKEN_ISSUER = 'ft_transcendence';
 export const SESSION_TOKEN_AUDIENCE = 'ft_transcendence-api';
 export const OAUTH_LINK_AUDIENCE = 'oauth-link';
 export const OAUTH_LINK_TTL = '10m';
+
+// Access-token cookie: JwtStrategy reads it from req.cookies, the session socket
+// reads it from the handshake's Cookie header. The refresh token has its own
+// cookie in auth.controller.ts (scoped to /api/auth).
+export const ACCESS_COOKIE = 'token';
+
+// Published on session revocation. The session socket disconnects every socket for the
+// account, so none outlives its session; one message covers every tab.
+export const AUTH_REVOKED_PREFIX = 'auth:revoked:';

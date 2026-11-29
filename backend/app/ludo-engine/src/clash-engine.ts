@@ -4,17 +4,23 @@ import {
   CLASH_SWEEP_GRACE_MS,
   CLASH_TARGET,
   CLASH_RESULT_MS,
+  CLASH_WALL_RESULT_MS,
+  CLASH_BREACH_RESULT_MS,
+  CLASH_TEXT_ONLY_MS,
   CLASH_RESULT_FREEZE_MS,
+  CLASH_PRESS_MS,
   CARD_HOLD_MIN_MS,
-  CLASH_BOT_WIN_MS_BASE,
-  CLASH_BOT_LOSE_MS_BASE,
-  CLASH_BOT_JITTER_MS,
-  CLASH_BOT_VS_BOT_WIN_CHANCE,
-  CLASH_BOT_VS_HUMAN_WIN_CHANCE,
+  CARD_HOLD_MARGIN_MS,
+  CLASH_BOT_FAST_VS_BOT,
+  CLASH_BOT_FAST_VS_HUMAN,
 } from './clash';
 import { MoveValidator } from './move-validator';
 import { applyMoveOutcome } from './turn';
-import { BARRIER_BUSTER_TOKEN_CAP } from './types';
+import { WALL_BREAKER_TOKEN_CAP } from './__shared__/clash.constants';
+import { createRng, seedFrom } from './rng';
+import type { Rng } from './rng';
+import { botPace, botPressTimes } from './clash-pace';
+import type { BotPace, BotSwitchCost } from './clash-pace';
 import type {
   PlayerColor,
   GameEvent,
@@ -69,11 +75,14 @@ export class ClashEngine {
     private clashManager: ClashManager,
     private emit: (event: GameEvent) => void,
     private withGameLock: <T>(gameId: string, fn: () => Promise<T>) => Promise<T>,
+    // Entropy for a clash: its keys, the bot pre-rolls and the press jitter.
+    // LudoEngine passes its own source in, so one harness generator steers the
+    // whole write path; standalone callers keep the global.
+    private random: Rng = Math.random,
   ) {}
 
-  // Start the QTE and arm its phase timers. Bot pressers begin exactly at
-  // press-phase start, because they press their own side instead of hunting keys.
-  // `info` names the round inside a chain (absent: the single-defender case).
+  // Start the QTE and arm its phase timers. Bot pressers run from the press window's
+  // real opening on a per-profile pace. `info` names a chain round; absent means one defender.
   async startClash(
     gameId: string,
     attacker: PlayerColor,
@@ -90,18 +99,65 @@ export class ClashEngine {
       clearTimeout(pendingGap);
       this.chainTimers.delete(gameId);
     }
-    await this.clashManager.startClash(gameId, attacker, defender, info);
-    this.armClashPhaseTimers(gameId, () => {
-      if (attackerIsBot || defenderIsBot) {
-        if (attackerIsBot && defenderIsBot) {
-          const attackerWins = Math.random() < CLASH_BOT_VS_BOT_WIN_CHANCE;
-          this.simulateBotPressers(gameId, attacker, attackerWins, info?.round ?? 1);
-          this.simulateBotPressers(gameId, defender, !attackerWins, info?.round ?? 1);
-        } else {
-          const botSide = attackerIsBot ? attacker : defender;
-          const botWins = Math.random() < CLASH_BOT_VS_HUMAN_WIN_CHANCE;
-          this.simulateBotPressers(gameId, botSide, botWins, info?.round ?? 1);
-        }
+    // One generator per clash, seeded once here and carried through the key draws
+    // (inside the manager), the switch schedule and the bot presses, so a round's
+    // whole random shape replays from a single seed.
+    const rng = createRng(seedFrom(this.random));
+    // Pace profile belongs to the seat and is rolled once at bot creation, so one table's
+    // bots differ and a game replays the same way. Absent values use the baseline; a
+    // bot-vs-bot draw decides which side is fast, not how fast either runs.
+    const state = await this.store.loadGameState(gameId);
+    const fastRateOf = (color: PlayerColor): number => {
+      const rate = state?.players.find((p) => p.color === color)?.botFastRate;
+      return typeof rate === 'number' && Number.isFinite(rate)
+        ? rate / 100
+        : CLASH_BOT_FAST_VS_HUMAN;
+    };
+    await this.clashManager.startClash(gameId, attacker, defender, info, rng);
+    this.armClashPhaseTimers(gameId, (pressStartAt, window) => {
+      if (!attackerIsBot && !defenderIsBot) return;
+      const round = info?.round ?? 1;
+      // This round's switch instants and the extension already added to its window.
+      // Each eaten switch costs a bot `CLASH_BOT_REREAD_MS` from that slack.
+      const switches: BotSwitchCost = {
+        at: window.switchAt,
+        extraMs: Math.max(0, window.pressMs - CLASH_PRESS_MS),
+      };
+      if (attackerIsBot && defenderIsBot) {
+        // The ASSIGNMENT is drawn, not the outcome: one side runs the fast
+        // profile and the other the casual one, so a bot-vs-bot chain does not
+        // always favour the attacker.
+        const attackerFast = rng() < CLASH_BOT_FAST_VS_BOT;
+        this.simulateBotPressers(
+          gameId,
+          attacker,
+          botPace(attackerFast ? 'fast' : 'casual'),
+          round,
+          pressStartAt,
+          rng,
+          switches,
+        );
+        this.simulateBotPressers(
+          gameId,
+          defender,
+          botPace(attackerFast ? 'casual' : 'fast'),
+          round,
+          pressStartAt,
+          rng,
+          switches,
+        );
+      } else {
+        const botSide = attackerIsBot ? attacker : defender;
+        const fast = rng() < fastRateOf(botSide);
+        this.simulateBotPressers(
+          gameId,
+          botSide,
+          botPace(fast ? 'fast' : 'casual'),
+          round,
+          pressStartAt,
+          rng,
+          switches,
+        );
       }
     });
   }
@@ -109,7 +165,12 @@ export class ClashEngine {
   // Arm the announce/countdown/press timers off the deadlines ClashManager
   // already persisted. The delays are computed against `now`, so a re-arm after
   // a restart resumes a clash mid-phase instead of restarting its window.
-  private armClashPhaseTimers(gameId: string, onPressStart?: () => void): void {
+  private armClashPhaseTimers(
+    gameId: string,
+    // Press-phase open anchor and window, used to charge bot switches. Scheduling from
+    // the anchor keeps a late timer firing from shifting the rest of the schedule.
+    onPressStart?: (pressStartAt: number, window: { switchAt: number[]; pressMs: number }) => void,
+  ): void {
     const existing = this.clashTimers.get(gameId);
     if (existing) clearTimeout(existing);
 
@@ -187,7 +248,13 @@ export class ClashEngine {
           countdownDeadline: st.clash.countdownDeadline,
           pressDeadline: st.clash.pressDeadline,
         });
-        onPressStart?.();
+        // The press window is countdownDeadline to pressDeadline, so the countdown
+        // deadline is the anchor. Deriving the start from `CLASH_PRESS_MS` would be early
+        // by the key-shift extension; the actual span is handed over instead.
+        onPressStart?.(st.clash.countdownDeadline, {
+          switchAt: st.clash.switchAt ?? [],
+          pressMs: st.clash.pressDeadline - st.clash.countdownDeadline,
+        });
       });
       // press -> resolve
       scheduleUnlocked(Math.max(0, clash.pressDeadline - now), () =>
@@ -315,8 +382,9 @@ export class ClashEngine {
     );
   }
 
-  // Locked press recorder for humans and bots. Reaching CLASH_TARGET schedules
-  // the resolve OUTSIDE the lock: a re-entrant self-lock would deadlock.
+  // Locked press recorder for humans and bots. Reaching the ROUND's target (42, or
+  // the scaled 55/67 of a key-shift room) schedules the resolve OUTSIDE the lock: a
+  // re-entrant self-lock would deadlock.
   async recordClashPress(
     gameId: string,
     color: PlayerColor,
@@ -325,8 +393,16 @@ export class ClashEngine {
     count = 1,
   ): Promise<number> {
     return this.withGameLock(gameId, async () => {
-      const meter = await this.clashManager.recordPress(gameId, color, key ?? '', isBot, count);
-      if (meter >= CLASH_TARGET) {
+      const { meter, target } = await this.clashManager.recordPress(
+        gameId,
+        color,
+        key ?? '',
+        isBot,
+        count,
+      );
+      // Compare against the round's target, not the base constant: a shifted room
+      // needs 55 or 67 presses, so a fixed 42 would end it early.
+      if (meter > 0 && meter >= target) {
         setTimeout(() => void this.resolveClashOutcome(gameId, color), 0);
       }
       return meter;
@@ -370,13 +446,21 @@ export class ClashEngine {
 
       if (continues) {
         // INTERMEDIATE round: the defender goes home, the ledger advances, and the
-        // next round waits for the card. The move-level calls (executeMove, recordMove,
+        // next round waits for the card. The move-level calls (executeMove,
         // applyMoveOutcome, piece_moved) run once when the chain ends, never here.
         if (attackerMeta) attackerMeta.stats.clashAttacksWon++;
+        // The round had one winner and one loser and the ledger keeps both sides:
+        // the defender's tally needs the loss, or a clash lost could only ever be
+        // reconstructed from the opponent's wins.
+        if (defenderMeta) defenderMeta.stats.clashDefendsLost++;
         if (defenderPiece) {
           defenderPiece.step = 0;
           defenderPiece.isInBase = true;
           defenderPiece.isInGoal = false;
+          // An intermediate round still cost this seat a piece: the chain goes on,
+          // but the defender sent home here never comes back to the square.
+          if (defenderMeta)
+            defenderMeta.stats.piecesLost = (defenderMeta.stats.piecesLost ?? 0) + 1;
         }
         pc.beatenDefenderIds = [...ledger.beaten, defenderPieceId];
         pc.remainingDefenderIds = ledger.remaining.slice(1);
@@ -384,11 +468,13 @@ export class ClashEngine {
         // The round's clash is over; the next round's startClash writes a fresh one
         // with its own keys, countdown and press window.
         delete state.clash;
-        // The SHORT gap: the client's result card, then the kick-back animation.
-        state.resultCardUntil = Date.now() + CLASH_RESULT_MS;
-        // The card a client is about to show, and the users who may report on it.
+        // The card this round draws, then the kick-back animation. An intermediate round
+        // exists only on a wall (a chain is a stack of defenders), and a wall's card is the
+        // scene plus its beat (32.4): 3600, not the 2700 a pair's card gets. The deadline
+        // is `armCardHold`'s to stamp — the card itself for a human, the card plus the
+        // margin for the hotseat card nobody can report — so it is not guessed at here.
         const cardId = this.cardIdFor(pc.attacker, defenderColor, state.moveCounter);
-        this.armCardHold(state, cardId, [pc.attacker, defenderColor], true);
+        this.armCardHold(state, cardId, [pc.attacker, defenderColor], true, CLASH_WALL_RESULT_MS);
         const paused = Boolean(state.paused);
         await this.store.saveGameState(gameId, state);
 
@@ -401,6 +487,7 @@ export class ClashEngine {
           type: 'clash_result',
           gameId,
           cardId,
+          attacker: pc.attacker,
           winner: pc.attacker,
           loser: defenderColor,
           winnerPresses: aCount,
@@ -412,14 +499,19 @@ export class ClashEngine {
           defenderPieceId,
           remainingDefenderIds: [...pc.remainingDefenderIds],
         });
-        this.armChainTimer(gameId, CLASH_RESULT_MS);
+        this.armChainTimer(gameId, CLASH_WALL_RESULT_MS);
         return;
       }
 
+      // One round, one winner and one loser: both seats keep their own half of it.
+      // A repulse is the defender's win AND the attacker's loss; a capture is the
+      // reverse. The profile prints the two sums, never a single "clashes" number.
       if (attackerWon) {
         if (attackerMeta) attackerMeta.stats.clashAttacksWon++;
+        if (defenderMeta) defenderMeta.stats.clashDefendsLost++;
       } else {
-        if (defenderMeta) defenderMeta.stats.clashDefends++;
+        if (defenderMeta) defenderMeta.stats.clashDefendsWon++;
+        if (attackerMeta) attackerMeta.stats.clashAttacksLost++;
       }
       const pendingMove = {
         pieceId: pc.pieceId,
@@ -430,6 +522,9 @@ export class ClashEngine {
         // below is applied explicitly instead.
         isCapture: false,
         isHomeEntry: pc.enteredHome,
+        // A clash is fought on the shared track, where no opponent stands on the goal
+        // square: the resolved landing is never the arrival the ramp celebrates.
+        isGoalEntry: false,
         // The defenders stamped when the clash began: 1 for a single piece, R for a
         // wall. A full clear sends exactly that many home, so the count describes
         // the move that was chosen.
@@ -437,6 +532,22 @@ export class ClashEngine {
       };
 
       const result = MoveValidator.executeMove(state, pendingMove, pc.diceValue);
+      // The square's shape as the attack began: 1 for a single piece, R for a wall.
+      // Stamped on the result so the log (and any client) reads the landing instead of
+      // re-deriving it from the ids, which a repulse rewrites to the attacker's own.
+      const defenderCount = pc.capturedPieceIds.length;
+      const wallBroken = defenderCount >= 2;
+      // Wall tallies: a landing that stood two or more defenders is an attack on a
+      // wall, and a wall is credited with a defence when it held (the attacker lost
+      // the chain). Both are per chain, counted once, at the end of it.
+      if (wallBroken) {
+        if (attackerMeta) {
+          attackerMeta.stats.clashWallsAttacked = (attackerMeta.stats.clashWallsAttacked ?? 0) + 1;
+        }
+        if (!attackerWon && defenderMeta) {
+          defenderMeta.stats.clashWallsDefended = (defenderMeta.stats.clashWallsDefended ?? 0) + 1;
+        }
+      }
       if (!attackerWon) {
         // REPULSE: the attacker goes home and the defender holds the square.
         // executeMove walked the mover to `to` with isCapture=false, so re-home it and
@@ -446,11 +557,20 @@ export class ClashEngine {
           moverPiece.step = 0;
           moverPiece.isInBase = true;
           moverPiece.isInGoal = false;
+          // A repulsed attack is the attacker losing a piece, and the one capture a
+          // seat can suffer by its own hand.
+          if (attackerMeta)
+            attackerMeta.stats.piecesLost = (attackerMeta.stats.piecesLost ?? 0) + 1;
         }
         result.captured = true;
         result.capturedPieceIds = [pc.pieceId];
         result.bonusRoll = false;
         result.clashOutcome = 'defender_won';
+        // capturedPieceIds now names the ATTACKER, so the defender's colour has to
+        // travel on its own field or the log cannot name the seat that held the square.
+        result.defenderColor = defenderColor;
+        result.defenderCount = defenderCount;
+        result.wallBroken = false;
       } else {
         // FINAL APPLICATION: the ledger decides who goes home, not the board. A
         // legacy capture (R = 1, no ledger) sends its whole recorded stack home
@@ -462,57 +582,70 @@ export class ClashEngine {
           captured.step = 0;
           captured.isInBase = true;
           captured.isInGoal = false;
+          // A cleared wall can stand pieces of more than one colour, so the loss is
+          // counted against the seat that owned each piece, never against the square.
+          const owner = state.players.find((p) => p.color === captured.color);
+          if (owner) owner.stats.piecesLost = (owner.stats.piecesLost ?? 0) + 1;
         }
         result.captured = capturedIds.length > 0;
         result.capturedPieceIds = capturedIds;
-        result.bonusRoll = pc.diceValue === 6 || result.captured;
+        // A broken wall pays the re-roll its own entry: the message names the wall as
+        // the reason, so it must not be right only because a capture also pays one.
+        result.bonusRoll = pc.diceValue === 6 || result.captured || wallBroken;
+        result.defenderColor = defenderColor;
+        result.defenderCount = defenderCount;
+        result.wallBroken = wallBroken;
         if (attackerMeta) {
           if (capturedIds.length > 0) attackerMeta.stats.captures += capturedIds.length;
-          // The Barrier Buster credit (achTearDownThisWall): 1 when the landing square
+          // The Wall Breaker credit (achTearDownThisWall): 1 when the landing square
           // stood 2 or more defenders, stamped at move time. Only a chain won end to end
           // reaches here. `?? 0` keeps an older seat record from turning the tally to NaN.
-          if (pc.barrierBattles) {
-            attackerMeta.stats.barrierBreaks =
-              (attackerMeta.stats.barrierBreaks ?? 0) + pc.barrierBattles;
+          if (pc.wallBattles) {
+            attackerMeta.stats.clashWallBattlesWon =
+              (attackerMeta.stats.clashWallBattlesWon ?? 0) + pc.wallBattles;
           }
           // Token income: a clash won against exactly one defender pays one token
-          // back, up to the cap. A won barrier pays nothing. Same branch as the credit
+          // back, up to the cap. A won wall pays nothing. Same branch as the credit
           // above, so the money and the tally cannot drift apart.
           if (capturedIds.length === 1) {
-            attackerMeta.barrierTokens = Math.min(
-              BARRIER_BUSTER_TOKEN_CAP,
-              (attackerMeta.barrierTokens ?? 0) + 1,
+            attackerMeta.wallBreakerTokens = Math.min(
+              WALL_BREAKER_TOKEN_CAP,
+              (attackerMeta.wallBreakerTokens ?? 0) + 1,
             );
           }
         }
         result.clashOutcome = 'attacker_won';
       }
 
-      // Record history, apply the outcome, then clear clash + pendingCapture on
-      // the same object so everything lands in one save.
-      await this.store.recordMove(gameId, {
-        ply: result.ply,
-        color: result.color,
-        diceValue: result.diceValue,
-        pieceId: result.pieceId,
-        from: result.from,
-        to: result.to,
-        captured: result.captured,
-        enteredHome: result.enteredHome,
-        timestamp: Date.now(),
-      });
-      applyMoveOutcome(state, result, pc.diceValue, attackerWon);
+      // Apply the outcome, then clear clash + pendingCapture on the same object so
+      // everything lands in one save. `log` is the narrative the resolution wrote: the
+      // capture (or the repulse) and any re-roll it paid.
+      const { log } = applyMoveOutcome(state, result, pc.diceValue, attackerWon);
       delete state.clash;
       delete state.pendingCapture;
       // Freeze all input while the result card shows (covers human and hotseat;
-      // bots are already frozen by the scheduler's clash-card delay). The handshake
-      // can shorten this to the clients' own forecasts; the ceiling is the net.
-      state.resultCardUntil = Date.now() + CLASH_RESULT_FREEZE_MS;
+      // bots are already frozen by the scheduler's clash-card delay). `armCardHold` stamps
+      // the deadline — the freeze for a card a human sits on, the card's own kind plus the
+      // margin for one nobody can report — and the handshake can only shorten it after.
       const cardId = this.cardIdFor(pc.attacker, defenderColor, state.moveCounter);
-      this.armCardHold(state, cardId, [pc.attacker, defenderColor], false);
+      // This card's own length, for the one case a receipt cannot cover (see
+      // `armCardHold`). The chain ends here, so it is the last defender beaten on a wall
+      // (the breach), a wall repulsed, or a pair — read the way `clashCardMs` reads it
+      // client-side: `winner === attacker`, a stack of more than one, nothing left.
+      const cardMs = !state.captureFx
+        ? CLASH_TEXT_ONLY_MS
+        : ledger.totalRounds > 1
+          ? attackerWon
+            ? CLASH_BREACH_RESULT_MS
+            : CLASH_WALL_RESULT_MS
+          : CLASH_RESULT_MS;
+      this.armCardHold(state, cardId, [pc.attacker, defenderColor], false, cardMs);
       await this.store.saveGameState(gameId, state);
 
-      this.emit({ type: 'piece_moved', gameId, result });
+      // `currentTurn` is the seat the chain left holding the turn, stamped after
+      // `applyMoveOutcome` ran, so the frame names the next seat the way the move's
+      // own frame does instead of leaving every client to predict it.
+      this.emit({ type: 'piece_moved', gameId, result, currentTurn: state.currentTurn, log });
       // A won chain can move the attacker's hand (a lone defender pays one token
       // back, a wall pays nothing) and a chain also ends any staged capture, so the
       // clients get a full-state frame to refresh the token column.
@@ -521,6 +654,10 @@ export class ClashEngine {
         type: 'clash_result',
         gameId,
         cardId,
+        // The attacker is named even when they LOST this round: the client picks the
+        // shield gesture from `winner !== attacker`, and the seat colour of the card
+        // from it.
+        attacker: pc.attacker,
         winner: attackerWon ? pc.attacker : defenderColor,
         loser: attackerWon ? defenderColor : pc.attacker,
         winnerPresses: attackerWon ? aCount : dCount,
@@ -564,13 +701,18 @@ export class ClashEngine {
   }
 
   // Record the result card a client is about to show. `seats` are the two sides of
-  // the clash; their NON-BOT owners (by user id, so hotseat collapses to one) are the
-  // clients that may report. An empty set (bot against bot) keeps the short card.
+  // the clash; their NON-BOT owners, by user id, are the clients that may report.
+  // Hotseat seats have no userId, so the set is empty and the card is timed like a
+  // bot-only one. `cardMs` is the length of the card being drawn (the caller
+  // has the ledger and the outcome, so it reads the same branch `clashCardMs` reads
+  // client-side). A card a human sits on runs to the ceiling and a receipt shortens it;
+  // a card nobody can report (bot against bot, or hotseat) is timed here to its own kind.
   private armCardHold(
     state: GameState,
     cardId: string,
     seats: PlayerColor[],
     midChain: boolean,
+    cardMs: number,
   ): void {
     const users = new Set<string>();
     for (const color of seats) {
@@ -578,11 +720,30 @@ export class ClashEngine {
       if (seat?.isBot) continue;
       if (seat?.userId) users.add(seat.userId);
     }
-    const ceiling = midChain ? CLASH_RESULT_MS : CLASH_RESULT_FREEZE_MS;
-    state.resultCardUntil = Math.min(
-      state.resultCardUntil ?? Number.MAX_SAFE_INTEGER,
-      Date.now() + (users.size === 0 ? CLASH_RESULT_MS : ceiling),
-    );
+    // The deadline is this method's to write, and it is the CARD's, not the audience's: a
+    // mid-chain card is a wall round and is held to the wall card it is (3600), a final one
+    // to the freeze (4200, sized for the longest card there is). A card somebody sits on
+    // keeps that, because nothing may cut what a client actually drew and only that client
+    // knows when it finished.
+    //
+    // A card NOBODY sits on has no receipt to shorten it — `holdCard` returns before it can
+    // arrive — so it used to pay the ceiling whole: 1500 ms past a pair card's last frame,
+    // 3000 past a text-only one. The ceiling is the wrong theory twice now that it is sized
+    // for a breach (32.4): the card nobody watches is the one that must be cut, so it is
+    // timed to its own kind plus the same margin a receipt would have sent — 2900 plain,
+    // 3800 wall, 4200 breach, 1600 text-only (`clashCardMs(kind) + CARD_HOLD_MARGIN_MS`).
+    //
+    // Assigned, not `Math.min`ed against whatever the state carried: the previous round of
+    // a chain leaves its expired deadline behind, and keeping the smaller number would pin
+    // this card's deadline in the past. `holdCard` is the one place a deadline is only ever
+    // shortened, and it runs after this.
+    const until =
+      users.size === 0
+        ? cardMs + CARD_HOLD_MARGIN_MS
+        : midChain
+          ? CLASH_WALL_RESULT_MS
+          : CLASH_RESULT_FREEZE_MS;
+    state.resultCardUntil = Date.now() + until;
     this.cardHolds.set(state.id, { id: cardId, users, ready: new Set(), midChain });
   }
 
@@ -600,8 +761,9 @@ export class ClashEngine {
       // dropped silently: the ceiling is still doing its job.
       if (hold?.id !== cardId) return;
       // A HOTSEAT card has no user ids: join-manager leaves them undefined for local
-      // seats, so there is nobody to authorise. The card runs on the short ceiling and
-      // ignores receipts; without this guard every local receipt threw and logged.
+      // seats, so there is nobody to authorise. Such a card is timed by `armCardHold` to
+      // its own kind and ignores receipts; without this guard every local receipt threw
+      // and logged.
       if (hold.users.size === 0) return;
       if (!hold.users.has(userId)) throw new Error('Not a participant of this clash');
       hold.ready.add(userId);
@@ -628,6 +790,21 @@ export class ClashEngine {
       setImmediate(() => void this.startNextRound(gameId).catch(() => undefined));
     }
     return released;
+  }
+
+  // Drop everything this engine holds for a game: the card handshake and both timer maps.
+  // Called when the room goes (`cleanupGame`). The handshake is the one that leaks without
+  // it: an entry is only deleted when every participant reports, and a hotseat or bot card
+  // has no participant to report, so each local card left its user and ready sets behind on
+  // the singleton for the life of the process — one per game, outliving its room (32.8).
+  forget(gameId: string): void {
+    const clash = this.clashTimers.get(gameId);
+    if (clash) clearTimeout(clash);
+    this.clashTimers.delete(gameId);
+    const chain = this.chainTimers.get(gameId);
+    if (chain) clearTimeout(chain);
+    this.chainTimers.delete(gameId);
+    this.cardHolds.delete(gameId);
   }
 
   // Start the next round of a chain from the ledger. This is the one entry point
@@ -676,18 +853,33 @@ export class ClashEngine {
     });
   }
 
-  // Bot mashing at a jittered human pace. The caller pre-rolls the winner: fast
-  // presses (CLASH_BOT_WIN_MS_BASE ± jitter) against slow ones, so the winner
-  // arrives first. `armedRound` keeps a previous round's presser out of the next.
+  // Bot mashing at a fitted human pace. `pace` is the profile — 38 presses on
+  // fast, 33 on casual — and botPressTimes owns the whole shape (the profile's
+  // constant reaction pause, the opening ramp, jitter as the mash tempo, one
+  // stumble, one re-read per letter switch), so the COUNT is what the profile says
+  // rather than a side effect of an interval. `armedRound` keeps a previous round's
+  // presser out of the next. `startAt` anchors the schedule to the press window's
+  // real opening, and each timer targets an absolute time on that anchor, so a late
+  // hop shortens the next wait instead of pushing the rest of the schedule out of
+  // the window. `rng` is the clash's own generator, so the pacing replays with the
+  // round, and `switches` is what the key-shift mutator adds: the instants and the
+  // extension, out of which the bot pays its re-reads.
   private simulateBotPressers(
     gameId: string,
     botColor: PlayerColor,
-    winner: boolean,
+    pace: BotPace,
     armedRound = 1,
+    startAt = Date.now(),
+    rng: Rng = createRng(seedFrom(this.random)),
+    switches?: BotSwitchCost,
   ): void {
+    const times = botPressTimes(pace, startAt, rng, switches);
+    let next = 0;
     const schedulePress = () => {
-      const base = winner ? CLASH_BOT_WIN_MS_BASE : CLASH_BOT_LOSE_MS_BASE;
-      const delay = base + Math.random() * CLASH_BOT_JITTER_MS;
+      if (next >= times.length) return;
+      // Re-anchored every hop: a press that lands late shortens the next wait
+      // instead of pushing the rest of the schedule back with it.
+      const delay = Math.max(0, times[next] - Date.now());
       setTimeout(() => {
         void (async () => {
           try {
@@ -698,12 +890,14 @@ export class ClashEngine {
 
             // No lock here: this chain is armed from inside the lock and
             // recordClashPress would re-enter it and deadlock. The single chain
-            // plus the press cap make the counting idempotent.
+            // plus the press cap make the counting idempotent. This call also
+            // bypasses CLASH_PRESS_CAP_MS (the cap lives in ClashManager), which is
+            // why the fast base is 128 and not something under it.
             const count = await this.store.recordClashPress(gameId, botColor);
             // Broadcast so every client's bars advance live (the store does not
             // publish; human presses get there via ClashManager).
             this.emit({ type: 'clash_press', gameId, color: botColor, presses: count });
-            if (count >= CLASH_TARGET) {
+            if (count >= (cur.clash.target ?? CLASH_TARGET)) {
               // Early win: schedule outside any lock (resolveClashOutcome self-locks).
               setTimeout(() => void this.resolveClashOutcome(gameId, botColor), 0);
               return;
@@ -712,6 +906,7 @@ export class ClashEngine {
             console.error(`[clash] bot press ERROR ${gameId}/${botColor}:`, err);
             return; // Never re-arm on persistent failure: the sweep cleans up.
           }
+          next += 1;
           schedulePress();
         })();
       }, delay);

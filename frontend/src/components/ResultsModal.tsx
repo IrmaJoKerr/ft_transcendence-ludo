@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserAvatar } from './UserAvatar';
-import { useApp, type LastResult } from '../store';
+import { useApp, type LastResult, type ResultPlayer } from '../store';
 import { retroAudio } from '../utils/audio';
 import { avatarSeed, localizedBotName } from '../utils/botName';
-import '../styles/retrowave.css';
+import { COLOR_KEYS } from '../theme';
 import {
   RETRO_BTN,
   TICKET_CONTAINER,
@@ -72,12 +72,23 @@ export function ResultsModal({
     };
   }, []);
 
-  const ranked = [...result.players].sort((a, b) => b.piecesInGoal - a.piecesInGoal);
+  // Abandoned seats keep their row (their name still reads) but never take a place: they sort after
+  // the seats that finished, and the badge rule below gives them none. A seat that kept its
+  // pieces-home count can otherwise out-rank the real winner of a room it had already left.
+  const ranked = [...result.players].sort((a, b) => {
+    if (Boolean(a.abandoned) !== Boolean(b.abandoned)) return a.abandoned ? 1 : -1;
+    return (b.piecesInGoal ?? 0) - (a.piecesInGoal ?? 0);
+  });
+  // The place each finisher holds: 1 is the winner, and a seat that left has none.
+  const places = new Map<ResultPlayer, number>();
+  for (const p of ranked) {
+    if (!p.abandoned) places.set(p, places.size + 1);
+  }
 
   // A match is only completed with a real champion if it wasn't abandoned and has a winner
   const hasRealWinner =
     !result.abandoned &&
-    (Boolean(result.winner) || result.players.some((p) => p.piecesInGoal >= 4));
+    (Boolean(result.winner) || result.players.some((p) => (p.piecesInGoal ?? 0) >= 4));
 
   // Find current player's color or fallback to first human/player. The id first:
   // `players[].username` is the engine's seat label (a display name or a lobby
@@ -91,13 +102,7 @@ export function ResultsModal({
   const won = hasRealWinner && result.winner === myColor;
   const winnerPlayer = result.players.find((p) => p.color === result.winner);
 
-  const COLOR_NAME_KEYS: Record<string, string> = {
-    red: 'lobby.colorRed',
-    green: 'lobby.colorGreen',
-    yellow: 'lobby.colorYellow',
-    blue: 'lobby.colorBlue',
-  };
-  const winnerColorName = COLOR_NAME_KEYS[result.winner] ?? COLOR_NAME_KEYS.red;
+  const winnerColorName = COLOR_KEYS[result.winner ?? 'red'];
   const winnerName = winnerPlayer
     ? winnerPlayer.color === myColor
       ? t('common.you')
@@ -123,9 +128,10 @@ export function ResultsModal({
     outcomeTitle = t('results.outcomeDefeat');
   }
 
-  // Render rank badge with correct 1st, 2nd, 3rd, 4th ordinal suffixes (only when not abandoned)
+  // Render rank badge with correct 1st, 2nd, 3rd, 4th ordinal suffixes (only when not
+  // abandoned, and never for a seat that left: its place is 0).
   const renderRankBadge = (rank: number, isWinner: boolean) => {
-    if (!hasRealWinner) return null;
+    if (!hasRealWinner || rank === 0) return null;
     if (isWinner) {
       return <span className={`${PAY_TAG_BASE} ${PAY_TAG_WIN}`}>{t('results.firstPlace')}</span>;
     }
@@ -149,7 +155,7 @@ export function ResultsModal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'rgba(0, 0, 0, 0.82)',
+        background: 'rgb(var(--shade-rgb) / 0.82)',
         backdropFilter: 'blur(8px)',
         padding: '20px 10px',
         boxSizing: 'border-box',
@@ -199,15 +205,16 @@ export function ResultsModal({
                   style={{
                     border: 'none',
                     height: 1,
-                    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+                    backgroundColor: 'rgb(var(--ink-rgb) / 0.15)',
                     margin: '0.75em 0',
                   }}
                 />
 
                 {/* Player Roster Breakdown List */}
                 <ul className={PAYERS_LIST}>
-                  {ranked.map((p, index) => {
-                    const isWinner = index === 0 && hasRealWinner;
+                  {ranked.map((p) => {
+                    const place = places.get(p) ?? 0;
+                    const isWinner = place === 1 && hasRealWinner;
                     const isMe = p.color === myColor;
                     // Only when the id matched: the name and first-human fallbacks
                     // can land on another seat, which must not reuse our photo.
@@ -222,7 +229,7 @@ export function ResultsModal({
                             // name: one bot keeps one avatar in the lobby and the arena.
                             username={avatarSeed(p.username)}
                             // Seat facts from the engine's roster; our own seat uses the store's
-                            // live /me values. See docs/frontend/frontend-results-module.md.
+                            // live /me values. See docs/frontend/Frontend-results-module.md.
                             userId={mySeat ? user.id : p.userId}
                             isBot={p.isBot}
                             hasAvatarPhoto={
@@ -234,7 +241,7 @@ export function ResultsModal({
                               width: 40,
                               height: 40,
                               borderRadius: '50%',
-                              background: 'rgba(0, 240, 255, 0.2)',
+                              background: 'rgb(var(--accent-cyan-rgb) / 0.2)',
                               color: 'var(--accent-cyan)',
                               display: 'grid',
                               placeItems: 'center',
@@ -254,9 +261,10 @@ export function ResultsModal({
                               minWidth: 0,
                             }}
                           >
-                            {pName} ({p.piecesInGoal}/4)
+                            {pName}
+                            {typeof p.piecesInGoal === 'number' ? ` (${p.piecesInGoal}/4)` : ''}
                           </span>
-                          {renderRankBadge(index + 1, isWinner)}
+                          {renderRankBadge(place, isWinner)}
                         </p>
                       </li>
                     );
@@ -277,7 +285,7 @@ export function ResultsModal({
                     <div
                       role="alert"
                       style={{
-                        color: '#ff0055',
+                        color: 'var(--state-off)',
                         fontSize: '0.78rem',
                         fontFamily: 'var(--font-mono)',
                         textAlign: 'center',
@@ -320,8 +328,8 @@ export function ResultsModal({
                       style={{
                         width: '100%',
                         justifyContent: 'center',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        borderColor: 'rgba(0, 240, 255, 0.4)',
+                        background: 'rgb(var(--ink-rgb) / 0.08)',
+                        borderColor: 'rgb(var(--accent-cyan-rgb) / 0.4)',
                         color: 'var(--accent-cyan)',
                         fontSize: '0.76rem',
                         padding: '10px 0',

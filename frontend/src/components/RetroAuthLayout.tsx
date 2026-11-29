@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GRID_BACKGROUND } from '../styles/tw';
 
-/** Unconditional pre-game notice, mounted by the auth shell and the lobby. */
+// Unconditional pre-game notice. Mounted by the auth shell only: the table
+//  screen and the PvP waiting room carry no strip, so the warning appears once,
+//  before sign-in.
 export function LandscapeNotice() {
   const { t } = useTranslation();
   return (
@@ -12,9 +13,9 @@ export function LandscapeNotice() {
         maxWidth: 'calc(620px + 2vw)',
         marginBottom: 14,
         padding: '10px 14px',
-        border: '1px solid rgba(0, 240, 255, 0.35)',
+        border: '1px solid rgb(var(--accent-cyan-rgb) / 0.35)',
         borderRadius: 8,
-        background: 'rgba(13, 2, 33, 0.6)',
+        background: 'rgb(var(--bg-primary-rgb) / 0.6)',
         color: 'var(--text-soft)',
         fontFamily: 'var(--font-mono)',
         // Its own small bordered strip, normal case: a three-clause sentence
@@ -31,7 +32,7 @@ export function LandscapeNotice() {
   );
 }
 
-/** Full-bleed retrowave auth shell: shared cityscape plus a glass card. */
+// Full-bleed retrowave auth shell: the era's plate plus a glass card.
 export function RetroAuthLayout({
   tag,
   topRight,
@@ -50,14 +51,10 @@ export function RetroAuthLayout({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'var(--bg-primary)',
         color: 'var(--text-main)',
         overflowX: 'hidden',
       }}
     >
-      {/* Synthwave cityscape background */}
-      <div className={GRID_BACKGROUND} />
-
       {/* Centered glassmorphism card wrapper */}
       <div
         className="max-h-screen overflow-y-auto"
@@ -79,7 +76,7 @@ export function RetroAuthLayout({
 
         {/* Glass card */}
         <div
-          className="w-full max-w-155 rounded-[22px] bg-[rgba(13,2,33,0.78)] px-13 py-12 shadow-[0_0_45px_rgba(0,240,255,0.18),0_0_90px_rgba(255,0,127,0.12),0_28px_70px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl backdrop-saturate-[1.8] [border:1.5px_solid_rgba(0,240,255,0.35)]"
+          className="w-full max-w-155 rounded-[22px] bg-[rgb(var(--bg-primary-rgb)/0.78)] px-13 py-12 shadow-[0_0_45px_rgb(var(--accent-cyan-rgb)/0.18),0_0_90px_rgb(var(--accent-pink-rgb)/0.12),0_28px_70px_rgb(var(--shade-rgb)/0.65),inset_0_1px_0_rgb(var(--ink-rgb)/0.08)] backdrop-blur-xl backdrop-saturate-[1.8] [border:1.5px_solid_rgb(var(--accent-cyan-rgb)/0.35)]"
           style={{
             position: 'relative',
             width: '100%',
@@ -96,9 +93,14 @@ export function RetroAuthLayout({
           {children}
         </div>
 
-        {/* Tag line below card */}
+        {/* Tag line below the card. It floats on the plate rather than on glass,
+           so it wears the card's own fill: bare at 50% cyan it measured 1.0-1.5:1
+           against the cityscape, and it sank into the colony's teal (todo.md
+           section 33, step 3). On the card's 0.78 glass it reads 10.5:1 under
+           synthwave and 3.3:1 under the 70s, the same floor as the card's own
+           cyan labels, so it is no less legible than the surface it sits beside. */}
         {tag && (
-          <div className="mt-5 [font-family:var(--font-mono)] text-[11.5px] tracking-[0.34em] text-[rgba(0,240,255,0.5)] uppercase">
+          <div className="mt-5 rounded-full border border-[rgb(var(--accent-cyan-rgb)/0.35)] bg-[rgb(var(--bg-primary-rgb)/0.78)] px-4 py-1.5 [font-family:var(--font-mono)] text-[11.5px] tracking-[0.34em] text-(--accent-cyan) uppercase backdrop-blur-md">
             {tag}
           </div>
         )}
@@ -128,15 +130,15 @@ export function NeonCheck({
         flex: 'none',
         borderRadius: 4,
         background: checked
-          ? 'linear-gradient(135deg, rgba(0, 240, 255, 0.5), rgba(255, 0, 127, 0.4))'
+          ? 'linear-gradient(135deg, rgb(var(--accent-cyan-rgb) / 0.5), rgb(var(--accent-pink-rgb) / 0.4))'
           : 'transparent',
-        border: '1px solid rgba(0, 240, 255, 0.6)',
+        border: '1px solid rgb(var(--accent-cyan-rgb) / 0.6)',
         display: 'inline-grid',
         placeItems: 'center',
-        color: '#ffffff',
+        color: 'var(--text-main)',
         fontSize: 10,
         fontWeight: 900,
-        boxShadow: checked ? '0 0 8px rgba(0, 240, 255, 0.4)' : 'none',
+        boxShadow: checked ? '0 0 8px rgb(var(--accent-cyan-rgb) / 0.4)' : 'none',
       }}
     >
       {checked ? '✓' : ''}

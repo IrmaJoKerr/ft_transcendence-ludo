@@ -6,32 +6,58 @@ import type {
   PieceId,
   GameEvent,
   RoomRules,
+  DepartureReason,
+  ExitRecord,
 } from './types';
 import type { RedisGameStore } from './redis';
 import { MoveValidator } from './move-validator';
 import { applyMoveOutcome } from './turn';
 import { advanceTurnInState } from './player-handler';
 import {
-  handlePlayerDisconnect,
-  handlePlayerReconnect,
+  startReconnectGrace,
+  restoreSeatOnReconnect,
   handlePlayerReady,
-  expireDisconnectedPlayer,
+  expireReconnectGrace,
+  departSeat,
 } from './player-handler';
 import type { LobbyManager } from './lobby';
 import type { ClashManager } from './clash';
 import { orderDefenderIds } from './clash';
 import { ClashEngine } from './clash-engine';
+import { pushLog } from './game-log';
+import { createRng, randInt, seedFrom } from './rng';
+import { IDLE_LOBBY_TIMEOUT_MS } from './timing';
+import type { Rng } from './rng';
 
 // Room rules from the wire, turned into domain truth: only a literal `true` turns
 // a rule on, so `"false"`, `1`, `{}` and an absent field all mean off. Without the
 // strict check the string "false" would read as truthy in the match hash.
 function normalizeRoomRules(raw: unknown): RoomRules {
   const input = (raw ?? {}) as Partial<RoomRules>;
+  const clashEnabled = input.clashEnabled === true;
   return {
-    clashEnabled: input.clashEnabled === true,
+    clashEnabled,
     noSafeZones: input.noSafeZones === true,
     freeExit: input.freeExit === true,
+    clashKeyShift: clampClashKeyShift(input.clashKeyShift, clashEnabled),
+    // The attack animations: positive flag, independent of clash mode.
+    captureFx: input.captureFx === true,
   };
+}
+
+// Clamp the key-shift count to 0, 1 or 2. Input is lax (string, float, array or
+// boolean), and a room without clash mode can only hold 0. The Nest copy in
+// `backend/src/match/room-rules.ts` must agree; the room-rules harness asserts it.
+export function clampClashKeyShift(raw: unknown, clashEnabled: boolean): 0 | 1 | 2 {
+  if (!clashEnabled) return 0;
+  const n =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : NaN;
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(2, Math.max(0, Math.round(n))) as 0 | 1 | 2;
 }
 
 // The game engine core: roll/move handling, per-game operation locking,
@@ -42,6 +68,13 @@ export class LudoEngine {
   private store: RedisGameStore;
   private eventHandler?: (event: GameEvent) => void;
   private lobbyManager?: LobbyManager;
+  // The room's idle clock (socket/idle-lobby.ts). Set by the socket layer; a
+  // departure calls it so a freed seat restarts the lone-host window.
+  private idleRefresher?: (gameId: string) => void;
+  // Where a departure's record goes (socket/result-submitter.ts). Set by the socket
+  // layer for the same reason as the two above: the engine decides who left and what
+  // they had done, and only the socket layer holds a backend client.
+  private exitSubmitter?: (gameId: string, records: ExitRecord[]) => void | Promise<void>;
   // Serializes one game's operations so roll/move/etc. never run on top of
   // each other (a bot acting at the same time as a human would otherwise
   // both load the same state and one move gets lost).
@@ -50,9 +83,13 @@ export class LudoEngine {
   // ClashEngine owns the timers, the manager owns the clash record, and the
   // engine owns the lock the clash work runs under.
   private clashEngine: ClashEngine;
+  // The only randomness source for a game. A harness can pass a fixed generator to make
+  // the write path replayable; seeds are drawn from it, never reused as the die stream.
+  private random: Rng;
 
-  constructor(store: RedisGameStore, clashManager: ClashManager) {
+  constructor(store: RedisGameStore, clashManager: ClashManager, random: Rng = Math.random) {
     this.store = store;
+    this.random = random;
     this.clashEngine = new ClashEngine(
       store,
       clashManager,
@@ -60,11 +97,38 @@ export class LudoEngine {
         this.emit(e);
       },
       (gameId, fn) => this.withGameLock(gameId, fn),
+      random,
     );
   }
 
   setLobbyManager(lobbyManager: LobbyManager): void {
     this.lobbyManager = lobbyManager;
+  }
+
+  // The room's idle clock is armed by the socket layer's watcher; a departure can
+  // start or restart it (a released seat leaves the host alone), so the engine asks
+  // the watcher to re-evaluate instead of duplicating the timing here.
+  setIdleRefresher(refresher: (gameId: string) => void): void {
+    this.idleRefresher = refresher;
+  }
+
+  // Register where a departure's record is delivered. Called once, by the socket
+  // layer, beside setIdleRefresher.
+  setExitSubmitter(
+    submitter: (gameId: string, records: ExitRecord[]) => void | Promise<void>,
+  ): void {
+    this.exitSubmitter = submitter;
+  }
+
+  // One seat's delivery flag, written only after a 2xx. Not under the game lock: the
+  // submitter may already hold it, and a lost update only risks a duplicate POST,
+  // which the row's unique index refuses.
+  async markExitSubmitted(gameId: string, color: PlayerColor): Promise<void> {
+    const state = await this.store.loadGameState(gameId);
+    const seat = state?.players.find((p) => p.color === color);
+    if (!state || !seat?.exitRecord) return;
+    seat.exitRecord.submitted = true;
+    await this.store.saveGameState(gameId, state);
   }
 
   // Register a callback for game lifecycle events. The engine detects them here,
@@ -101,20 +165,6 @@ export class LudoEngine {
     return await this.store.loadGameState(gameId);
   }
 
-  // Seeded PRNG (mulberry32): one fresh generator per roll, seeded from
-  // Math.random() so the die stream is isolated from other Math.random() use.
-  private static seededRand(seed: number): () => number {
-    let s = seed >>> 0;
-    return () => {
-      // 0x6d2b79f5: mulberry32's fixed odd accumulator, which cycles s through all
-      // 2^32 states (full period); `| 0` wraps the sum back into 32-bit range.
-      s = (s + 0x6d2b79f5) | 0;
-      let t = Math.imul(s ^ (s >>> 15), 1 | s);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
   // Roll dice for the current player.
   // Sets turnPhase to WAITING_FOR_MOVE and stores pendingLegalMoves and pendingDiceValue.
   // Handles zero legal moves by advancing turn automatically (with bonus roll on 6).
@@ -149,13 +199,18 @@ export class LudoEngine {
         throw new Error('Clash result in progress : wait for the card to clear');
       }
 
-      // Math.random() cannot be seeded directly, so it seeds the per-roll stream.
-      const rand = LudoEngine.seededRand(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER));
+      // One entropy draw from the engine's source seeds this roll's own stream, so
+      // the die stays isolated from every other draw in the process (keys, jitter,
+      // decorators) exactly as it was when it seeded from Math.random().
+      const rand = createRng(seedFrom(this.random));
       // Single draw from the seeded stream → every face 1..6 is exactly 1/6 (fair
       // die, max entropy ~2.585 bits). No averaging, no middle-face bias.
-      const diceValue = Math.floor(rand() * 6) + 1;
+      const diceValue = randInt(rand, 1, 6);
 
       currentPlayer.hasRolled = true;
+      // The seat's die face, stamped by the true roller. A forfeit advances the turn
+      // below, so a rejoining client could not read the roller off currentTurn.
+      currentPlayer.lastRoll = diceValue;
       // Per-player 6-streak (classic rule): every 6 grants a bonus roll; the
       // third consecutive 6 forfeits the turn. Lives on PlayerMeta so it
       // resets on turn advance.
@@ -164,21 +219,30 @@ export class LudoEngine {
       if (diceValue === 6) {
         if (currentPlayer.consecutiveSixes >= 3) {
           currentPlayer.consecutiveSixes = 0;
+          // The forfeit is the only sixes tally a row prints: three in a row is a
+          // fact about the turn, where the raw face count is noise the profile no
+          // longer shows. Counted here, at the only place the rule can fire.
+          currentPlayer.stats.threeSixes = (currentPlayer.stats.threeSixes ?? 0) + 1;
           currentPlayer.bonusRoll = false;
           state.turnPhase = 'WAITING_FOR_ROLL';
           state.pendingLegalMoves = [];
           state.pendingDiceValue = undefined;
           state.pendingIsFirstRoll = undefined;
           advanceTurnInState(state);
+          // The forfeit IS the line: the roll itself is not logged on this path, which
+          // is what the panel showed before the log moved server-side.
+          const rollLog = pushLog(state, { kind: 'thirdSixForfeit', color: currentPlayer.color });
           await this.store.saveGameState(gameId, state);
           this.emit({
             type: 'dice_rolled',
             gameId,
+            color: currentPlayer.color,
             value: diceValue,
             legalMoves: [],
             bonusRoll: false,
             currentTurn: state.currentTurn,
             forfeited: true,
+            log: [rollLog],
           });
           return { value: diceValue, legalMoves: [], bonusRoll: false };
         }
@@ -201,14 +265,22 @@ export class LudoEngine {
           state.turnPhase = 'WAITING_FOR_ROLL';
           advanceTurnInState(state);
         }
+        const rollLog = pushLog(state, {
+          kind: 'roll',
+          color: currentPlayer.color,
+          value: diceValue,
+          bonus: sixBonus,
+        });
         await this.store.saveGameState(gameId, state);
         this.emit({
           type: 'dice_rolled',
           gameId,
+          color: currentPlayer.color,
           value: diceValue,
           legalMoves: [],
           bonusRoll: sixBonus,
           currentTurn: state.currentTurn,
+          log: [rollLog],
         });
         return { value: diceValue, legalMoves: [], bonusRoll: sixBonus };
       }
@@ -217,15 +289,23 @@ export class LudoEngine {
       state.turnPhase = 'WAITING_FOR_MOVE';
       state.pendingLegalMoves = legalMoves;
 
+      const rollLog = pushLog(state, {
+        kind: 'roll',
+        color: currentPlayer.color,
+        value: diceValue,
+        bonus: sixBonus,
+      });
       await this.store.saveGameState(gameId, state);
 
       this.emit({
         type: 'dice_rolled',
         gameId,
+        color: currentPlayer.color,
         value: diceValue,
         legalMoves,
         bonusRoll: sixBonus,
         currentTurn: state.currentTurn,
+        log: [rollLog],
       });
       return { value: diceValue, legalMoves, bonusRoll: sixBonus };
     });
@@ -277,27 +357,27 @@ export class LudoEngine {
       // Captured before the move resolves: a turn advance clears every seat's arm switch, so
       // this is what tells the HUD below whether it needs a fresh players[] frame.
       const moverWasArmed =
-        state.players.find((p) => p.color === moverColor)?.barrierArmed === true;
+        state.players.find((p) => p.color === moverColor)?.wallBreakerArmed === true;
 
-      // A Barrier Buster move pays its token here, inside the game lock and once: the
+      // A Wall Breaker move pays its token here, inside the game lock and once: the
       // pending move is cleared below, so a replay finds nothing and cannot spend a
       // second token. The debit is the attempt; a lost chain keeps the token spent.
-      if (pendingMove.spendsBarrierToken) {
+      if (pendingMove.spendsWallBreakerToken) {
         const mover = state.players.find((p) => p.color === moverColor);
         // The arm switch is the player's consent and the engine enforces it here: the
         // move list carries every priced landing whatever the switch says, so an
         // unarmed attempt is refused instead of spending a token.
-        if (mover?.barrierArmed !== true) {
-          throw new Error('Barrier breaker is not armed');
+        if (mover?.wallBreakerArmed !== true) {
+          throw new Error('Wall Breaker is not armed');
         }
-        if (!mover || (mover.barrierTokens ?? 0) <= 0) {
-          throw new Error('No barrier token available');
+        if (!mover || (mover.wallBreakerTokens ?? 0) <= 0) {
+          throw new Error('No Wall Breaker token in hand');
         }
-        mover.barrierTokens = Math.max(0, (mover.barrierTokens ?? 0) - 1);
-        // An empty hand cannot be armed (setBarrierArmed refuses it), so the switch does not
+        mover.wallBreakerTokens = Math.max(0, (mover.wallBreakerTokens ?? 0) - 1);
+        // An empty hand cannot be armed (setWallBreakerArmed refuses it), so the switch does not
         // survive the spend: without this, a seat that KEEPS the turn (a capture re-rolls)
         // would show ARMED beside a hand of zero until some later turn change cleared it.
-        if ((mover.barrierTokens ?? 0) <= 0) delete mover.barrierArmed;
+        if ((mover.wallBreakerTokens ?? 0) <= 0) delete mover.wallBreakerArmed;
       }
 
       // Clash gate: a capture is deferred to the QTE and applied only once that
@@ -309,10 +389,10 @@ export class LudoEngine {
         const defenderIds = orderDefenderIds(
           MoveValidator.findPiecesAtPosition(state, moverColor, pendingMove.to),
         );
-        // A landing square that stood 2 or more defenders is a barrier, and winning
+        // A landing square that stood 2 or more defenders is a wall, and winning
         // its chain credits the attacker once (achTearDownThisWall): a landing on a
         // 2-stack is 1, a lone defender is 0.
-        const barrierBattles = defenderIds.length >= 2 ? 1 : 0;
+        const wallBattles = defenderIds.length >= 2 ? 1 : 0;
         // No defender behind the move (home/goal): fall through to a normal move.
         const defenderPiece = state.pieces.find((p) => p.id === defenderIds[0]);
         if (defenderPiece) {
@@ -333,7 +413,7 @@ export class LudoEngine {
             totalRounds,
             remainingDefenderIds: [...defenderIds],
             beatenDefenderIds: [],
-            barrierBattles,
+            wallBattles,
           };
           state.pendingLegalMoves = [];
           state.pendingDiceValue = undefined;
@@ -371,6 +451,7 @@ export class LudoEngine {
               captured: true,
               capturedPieceIds: [],
               enteredHome: pendingMove.isHomeEntry,
+              reachedGoal: pendingMove.isGoalEntry,
               bonusRoll: false,
             },
             state,
@@ -397,31 +478,19 @@ export class LudoEngine {
         }
       }
 
-      // Record move history
-      await this.store.recordMove(gameId, {
-        ply: result.ply,
-        color: result.color,
-        diceValue: result.diceValue,
-        pieceId: result.pieceId,
-        from: result.from,
-        to: result.to,
-        captured: result.captured,
-        enteredHome: result.enteredHome,
-        timestamp: Date.now(),
-      });
-
-      // Apply the move outcome: sync piece mirrors, bump the counter, run the win
-      // check, update stats and hand off the turn. Returns the winner if the game
-      // finished; `attackerWon` is true for an already-resolved move.
-      const winner = applyMoveOutcome(state, result, diceValue, true);
+      // Apply the outcome: sync pieces, count the move, check the win, update stats and
+      // hand off the turn. Returns the winner if finished; `log` rides the same frame.
+      const { winner, log } = applyMoveOutcome(state, result, diceValue, true);
 
       await this.store.saveGameState(gameId, state);
 
-      this.emit({ type: 'piece_moved', gameId, result });
+      // `currentTurn` is the seat holding the turn after this outcome, including a bonus
+      // roll or a win, so no client predicts it from the rotation.
+      this.emit({ type: 'piece_moved', gameId, result, currentTurn: state.currentTurn, log });
       // A token spend or any turn change sends a full-state frame: the count and the
       // arm switch ride players[], and a stale frame would show a token or an arm the
       // seat no longer holds.
-      if (pendingMove.spendsBarrierToken || moverWasArmed) {
+      if (pendingMove.spendsWallBreakerToken || moverWasArmed) {
         this.emit({ type: 'state_update', gameId, state });
       }
       if (winner) {
@@ -435,7 +504,7 @@ export class LudoEngine {
   // Skip on a held turn: every offered move is token-priced, so the seat spends a
   // token or forfeits the turn and keeps it. A pass, not a re-roll: the dice are
   // spent and the turn advances.
-  async skipArmedBust(gameId: string): Promise<void> {
+  async skipArmedWallBreak(gameId: string): Promise<void> {
     return this.withGameLock(gameId, async () => {
       const state = await this.store.loadGameState(gameId);
       if (state?.status !== 'active') {
@@ -450,7 +519,7 @@ export class LudoEngine {
       // Skip is valid only when every pending move is token-priced; with an ordinary
       // move available it is refused. A 6 is no exception: an on-board piece can still
       // have a wall as its only destination.
-      const priced = state.pendingLegalMoves.filter((m) => m.spendsBarrierToken);
+      const priced = state.pendingLegalMoves.filter((m) => m.spendsWallBreakerToken);
       if (priced.length === 0 || priced.length !== state.pendingLegalMoves.length) {
         throw new Error('Nothing to skip: an ordinary move is available');
       }
@@ -459,9 +528,18 @@ export class LudoEngine {
       state.pendingDiceValue = undefined;
       state.pendingIsFirstRoll = undefined;
       state.turnPhase = 'WAITING_FOR_ROLL';
+      // Named before the hand-off: the line is about the seat that passed, and
+      // currentTurn is the seat taking over from here.
+      const skipper = state.currentTurn;
       advanceTurnInState(state);
+      const skippedLog = pushLog(state, { kind: 'wallBreakerSkipped', color: skipper });
       await this.store.saveGameState(gameId, state);
-      this.emit({ type: 'turn_skipped', gameId, currentTurn: state.currentTurn });
+      this.emit({
+        type: 'turn_skipped',
+        gameId,
+        currentTurn: state.currentTurn,
+        log: [skippedLog],
+      });
       // The pass cleared every seat's arm switch (advanceTurnInState), so a full-state frame
       // follows the turn_skipped: without it the passing seat's roster cell would keep
       // showing ARMED from the arm frame it sent before the pass.
@@ -469,17 +547,17 @@ export class LudoEngine {
     });
   }
 
-  // Barrier Buster arm switch: clash mode grants the chance to break a wall and this
+  // Wall Breaker arm switch: clash mode grants the chance to break a wall and this
   // is the seat's decision to take it. Refused with an empty hand or out of turn,
   // cleared when the turn moves on, and refused without clash mode.
-  async setBarrierArmed(gameId: string, color: PlayerColor, armed: boolean): Promise<void> {
+  async setWallBreakerArmed(gameId: string, color: PlayerColor, armed: boolean): Promise<void> {
     return this.withGameLock(gameId, async () => {
       const state = await this.store.loadGameState(gameId);
       if (state?.status !== 'active') {
         throw new Error('Game not active');
       }
       if (state.clashMode !== true) {
-        throw new Error('No barrier breaker mode in this room');
+        throw new Error('No Wall Breaker mode in this room');
       }
       if (state.currentTurn !== color) {
         throw new Error('Not your turn');
@@ -488,11 +566,11 @@ export class LudoEngine {
       if (!meta) {
         throw new Error('No such seat');
       }
-      if (armed && (meta.barrierTokens ?? 0) <= 0) {
-        throw new Error('No barrier token to arm');
+      if (armed && (meta.wallBreakerTokens ?? 0) <= 0) {
+        throw new Error('No Wall Breaker token to arm');
       }
-      if (armed) meta.barrierArmed = true;
-      else delete meta.barrierArmed;
+      if (armed) meta.wallBreakerArmed = true;
+      else delete meta.wallBreakerArmed;
       // No recompute: the move list is the same armed or not; this switch only decides
       // whether the engine accepts a landing. The frame below tells each client to
       // reveal or hide the priced moves it already holds.
@@ -536,25 +614,63 @@ export class LudoEngine {
     return this.clashEngine.holdCard(gameId, userId, cardId, holdMs);
   }
 
-  // Settle a mid-clash disconnect by meters, tie to the attacker, as on timeout. In a
-  // chain this settles the round: a win continues, a loss repels the attack. Called
-  // after the disconnect lock releases, so it cannot re-enter it.
-  async resolveClashOnDisconnect(gameId: string): Promise<void> {
+  // Drop this game's clash timers and its result-card handshake. The socket layer calls it
+  // when the room goes, because a card nobody reports (hotseat or bots) is remembered on the
+  // shared engine and nothing else would ever clear that entry (32.8).
+  forgetClash(gameId: string): void {
+    this.clashEngine.forget(gameId);
+  }
+
+  // Settle a mid-clash disconnect by meters, tie to the attacker. In a chain a win
+  // continues and a loss repels. `goneColor` may not win the round it abandoned, so that
+  // result is dropped; the sweep and timeout pass no colour and keep the plain tie rule.
+  async resolveClashOnDisconnect(gameId: string, goneColor?: PlayerColor): Promise<void> {
     const state = await this.store.loadGameState(gameId);
     if (!state?.clash) return;
     const clash = state.clash;
-    const winner = clash.attackerPresses >= clash.defenderPresses ? clash.attacker : clash.defender;
+    let winner = clash.attackerPresses >= clash.defenderPresses ? clash.attacker : clash.defender;
+    if (goneColor && winner === goneColor) {
+      winner = clash.attacker === goneColor ? clash.defender : clash.attacker;
+    }
     await this.clashEngine.resolveClashOutcome(gameId, winner);
   }
 
-  // Player lifecycle handlers (delegated to player-handler.ts)
-  async handlePlayerDisconnect(
+  // Player lifecycle handlers (delegated to player-handler.ts). The window's timer
+  // lives here so it can re-enter under the game lock: a timer that called the module
+  // directly would be the one departure path able to interleave with a turn.
+  async startReconnectGrace(
     gameId: string,
     color: PlayerColor,
     notifyAbort?: (gameId: string) => void,
   ): Promise<void> {
     return this.withGameLock(gameId, () =>
-      handlePlayerDisconnect(
+      startReconnectGrace(
+        this.store,
+        (e) => {
+          this.emit(e);
+        },
+        gameId,
+        color,
+        () => {
+          void this.expireReconnectGrace(gameId, color, notifyAbort).catch((error: unknown) => {
+            console.error(
+              `Failed to settle the reconnect window of ${color} in ${gameId}:`,
+              error instanceof Error ? error.message : error,
+            );
+          });
+        },
+      ),
+    );
+  }
+
+  // Settle one expired window (the wake pass replays this after a restart).
+  async expireReconnectGrace(
+    gameId: string,
+    color: PlayerColor,
+    notifyAbort?: (gameId: string) => void,
+  ): Promise<{ closed: boolean }> {
+    const result = await this.withGameLock(gameId, () =>
+      expireReconnectGrace(
         this.store,
         (e) => {
           this.emit(e);
@@ -562,20 +678,47 @@ export class LudoEngine {
         gameId,
         color,
         notifyAbort,
+        // A live game's expiry is a departure that keeps the room going: the row is
+        // posted from the record the seat now holds.
+        (id, records) => this.exitSubmitter?.(id, records),
       ),
+    );
+    await this.settleRoom(gameId);
+    return result;
+  }
+
+  // Re-arm a window that is still open: its deadline survived a restart in the game
+  // state, but the process timer did not. The expiry re-reads the stamp, so an early
+  // fire is a no-op rather than a prune.
+  rearmReconnectGrace(
+    gameId: string,
+    color: PlayerColor,
+    delayMs: number,
+    notifyAbort?: (gameId: string) => void,
+  ): void {
+    setTimeout(
+      () => {
+        void this.expireReconnectGrace(gameId, color, notifyAbort).catch((error: unknown) => {
+          console.error(
+            `Failed to resume the reconnect window of ${color} in ${gameId}:`,
+            error instanceof Error ? error.message : error,
+          );
+        });
+      },
+      Math.max(0, delayMs),
     );
   }
 
   // Returns true only when the seat was genuinely restored (see
   // player-handler.ts) : false means the grace window outlived the seat, so the
   // caller must reject the join rather than revive a seat with no pieces.
-  async handlePlayerReconnect(
+  async restoreSeatOnReconnect(
     gameId: string,
     color: PlayerColor,
     displayName?: string,
   ): Promise<boolean> {
     const revived = await this.withGameLock(gameId, () =>
-      handlePlayerReconnect(this.store, gameId, color, displayName),
+      restoreSeatOnReconnect(this.store, gameId, color, displayName),
     );
     // A chain resumes on the seat that dropped: the reconnect starts the round the
     // pause interrupted. Called after the lock above releases, since startNextRound
@@ -600,34 +743,42 @@ export class LudoEngine {
     await this.emitLobbyUpdate(gameId);
   }
 
-  // Replay a grace window expiry under the game lock, so the server sweep can
-  // settle windows lost to a restart.
-  async expireDisconnectedPlayer(
+  // The one way into the departure funnel under the game lock: a grace window
+  // replay passes 'timeout', a sign-out's `match:abandon` passes 'leave', and an
+  // Abort or End Game passes 'end_game'. Every departure lands here, so one cannot
+  // interleave with a join, a turn or a concurrent departure for the same game.
+  async departSeat(
     gameId: string,
     color: PlayerColor,
+    reason: DepartureReason,
     notifyAbort?: (gameId: string) => void,
-  ): Promise<void> {
-    return this.withGameLock(gameId, () =>
-      expireDisconnectedPlayer(
+  ): Promise<{ closed: boolean }> {
+    const result = await this.withGameLock(gameId, () =>
+      departSeat(
         this.store,
         (e) => {
           this.emit(e);
         },
         gameId,
         color,
+        reason,
         notifyAbort,
+        // A room that closed has already written every seat it held (R25), and this
+        // seat is one of them; only a room that survives posts here.
+        (id, records) => this.exitSubmitter?.(id, records),
       ),
     );
+    await this.settleRoom(gameId);
+    return result;
   }
 
-  async handlePlayerSelectColor(gameId: string, userId: string, color: PlayerColor): Promise<void> {
-    if (!this.lobbyManager) {
-      throw new Error('Lobby manager not initialized');
-    }
-    await this.withGameLock(gameId, () =>
-      this.lobbyManager.handleSelectColor(gameId, userId, color),
-    );
-    await this.emitLobbyUpdate(gameId);
+  // What every departure leaves behind: a waiting room's roster is a derived view
+  // of the seats, and a released seat has to start the lone-host clock, so the room
+  // is re-read once here instead of by each caller.
+  private async settleRoom(gameId: string): Promise<void> {
+    const state = await this.store.loadGameState(gameId);
+    if (state?.status === 'waiting') await this.emitLobbyUpdate(gameId);
+    if (state) this.idleRefresher?.(gameId);
   }
 
   // Host-only live update of the room rules. Normalized here, at the boundary where a
@@ -642,7 +793,7 @@ export class LudoEngine {
     await this.emitModifiersUpdate(gameId);
   }
 
-  // Broadcast the room's current rules (one object, all three) to the room. Read
+  // Broadcast the room's current rules (one object, all five) to the room. Read
   // back out of the state, never echoed from the caller: the clients mirror the
   // room itself, so a stored value and a broadcast value cannot disagree.
   async emitModifiersUpdate(gameId: string): Promise<void> {
@@ -654,15 +805,23 @@ export class LudoEngine {
       clashEnabled: state.clashMode,
       noSafeZones: state.noSafeZones,
       freeExit: state.freeExit,
+      clashKeyShift: state.clashKeyShift,
+      captureFx: state.captureFx,
     });
   }
 
   // Broadcast the waiting-room roster so every client's lobby stays in sync
   // after ready-toggles, color swaps, or joins. socket-handlers.ts calls
-  // this after join_game.
+  // this after join_game. `hostId` rides along because the room's host is a fact
+  // about the room, not about a seat: the board points its Abort at the host route
+  // with it, and the rules panel is host-only for the same reason. `closesAt` rides
+  // along for the same kind of reason: a client that joins or reloads mid-window
+  // needs the deadline the room already holds, not the next change to it.
   async emitLobbyUpdate(gameId: string): Promise<void> {
     const state = await this.store.loadGameState(gameId);
     if (!state) return;
+    const match = await this.store.getMatchData(gameId);
+    const idleSince = match?.idleSince ? parseInt(match.idleSince, 10) : undefined;
     const players = state.players
       .filter((p) => p.status !== 'inactive')
       .map((p) => ({
@@ -673,6 +832,12 @@ export class LudoEngine {
         color: p.color,
         ready: state.readyPlayers.includes(p.color),
       }));
-    this.emit({ type: 'lobby_update', gameId, players });
+    this.emit({
+      type: 'lobby_update',
+      gameId,
+      hostId: match?.hostId,
+      closesAt: idleSince === undefined ? undefined : idleSince + IDLE_LOBBY_TIMEOUT_MS,
+      players,
+    });
   }
 }

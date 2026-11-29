@@ -9,7 +9,7 @@ html:not([data-theme]) body {
   min-height: 100vh;
   color: #efe6d6;
   background:
-    repeating-linear-gradient(96deg, rgba(255, 255, 255, 0.01) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(96deg, rgb(var(--ink-rgb) / 0.01) 0 1px, transparent 1px 7px),
     radial-gradient(130% 100% at 50% -12%, #2a1d12, #170f0a 55%, #100b07);
   background-attachment: fixed;
 }
@@ -36,26 +36,6 @@ a:hover {
   color: #f4dfa0;
 }
 
-/* die while rolling */
-@keyframes shake {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1);
-  }
-  20% {
-    transform: rotate(-14deg) translateY(-4px) scale(1.04);
-  }
-  40% {
-    transform: rotate(12deg) translateY(2px) scale(1.02);
-  }
-  60% {
-    transform: rotate(-8deg) translateY(-3px) scale(1.03);
-  }
-  80% {
-    transform: rotate(6deg) translateY(1px) scale(1.01);
-  }
-}
-
 /* auth board */
 @keyframes floaty {
   0%,
@@ -65,24 +45,6 @@ a:hover {
   50% {
     transform: translateY(-8px);
   }
-}
-
-/* active-turn dot */
-@keyframes pulseRing {
-  0% {
-    box-shadow: 0 0 0 0 rgba(240, 209, 138, 0.5);
-  }
-  70% {
-    box-shadow: 0 0 0 12px rgba(240, 209, 138, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(240, 209, 138, 0);
-  }
-}
-
-.mode-card:hover {
-  transform: translateY(-4px);
-  border-color: #c99b45 !important;
 }
 
 /* Home page: fixed-size components, but the whitespace around them shrinks
@@ -98,10 +60,6 @@ a:hover {
 }
 .home-hero-actions {
   margin-top: 22px;
-}
-.mode-card {
-  padding: 20px;
-  gap: 12px;
 }
 .home-ladder {
   padding: 22px;
@@ -125,10 +83,6 @@ a:hover {
   }
   .home-hero-actions {
     margin-top: 14px;
-  }
-  .mode-card {
-    padding: 14px;
-    gap: 8px;
   }
   .home-ladder {
     padding: 16px;
@@ -154,10 +108,6 @@ a:hover {
   .home-hero-actions {
     margin-top: 8px;
   }
-  .mode-card {
-    padding: 8px;
-    gap: 4px;
-  }
   .home-ladder {
     padding: 8px;
   }
@@ -181,4 +131,28 @@ a:hover {
 
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* The opt-in capture flash card fades itself out over its last beat (25.6). The card's
+   UNMOUNT is the next board event, but a board that then sits idle must not keep a stale
+   cage floating over the top of the board, so the wrapper carries this fade. */
+@keyframes flash-card-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* The goal's ramp card fades itself out over its last beat (32.5), the way the flash card does:
+   the panel unmounts on its own timer, but a board that then sits idle must not keep a stale
+   card floating over it. */
+@keyframes goal-card-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }

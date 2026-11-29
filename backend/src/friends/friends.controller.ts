@@ -1,7 +1,18 @@
-import { Controller, Post, Get, Delete, UseGuards, Request, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Delete,
+  UseGuards,
+  Request,
+  Param,
+  Query,
+  Body,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { FRIENDS_THROTTLE } from '../common/throttles';
 import { FriendsService } from './friends.service';
+import { ChallengeFriendDto } from './dto/challenge-friend.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller()
@@ -70,24 +81,74 @@ export class FriendsController {
     return this.friends.unblockUser(req.user.id, targetUserId);
   }
 
-  // Game Invitations
+  // Game invitations: two routes, one per act. A challenge creates nothing until the
+  // invitee accepts; a room invite offers a seat in the caller's existing room.
+  @UseGuards(JwtAuthGuard)
+  @Throttle(FRIENDS_THROTTLE.invite)
+  @Post('api/friends/:friendId/challenge')
+  challengeFriend(
+    @Request() req: { user: { id: string } },
+    @Param('friendId') friendId: string,
+    // `hostColor` is the corner the challenger will sit in once the duel exists:
+    // the room is made at the accept, and the host is seated first.
+    @Body() dto: ChallengeFriendDto,
+  ) {
+    return this.friends.challengeFriend(req.user.id, friendId, dto.hostColor);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Throttle(FRIENDS_THROTTLE.invite)
   @Post('api/friends/:friendId/invite')
-  inviteToGame(@Request() req: { user: { id: string } }, @Param('friendId') friendId: string) {
-    return this.friends.inviteToGame(req.user.id, friendId);
+  inviteToRoom(
+    @Request() req: { user: { id: string } },
+    @Param('friendId') friendId: string,
+    // `gameId` is the waiting room the caller already sits in: the invite offers a
+    // seat in it, and nothing is created.
+    @Body() dto: ChallengeFriendDto,
+  ) {
+    return this.friends.inviteToRoom(req.user.id, friendId, dto.gameId);
+  }
+
+  // The two answers to a challenge. ACCEPT creates the room; DECLINE writes the one
+  // rung of the refusal ladder that a decline is, and neither is a friend request.
+  @UseGuards(JwtAuthGuard)
+  @Throttle(FRIENDS_THROTTLE.accept)
+  @Post('api/friends/challenges/:friendId/accept')
+  acceptChallenge(@Request() req: { user: { id: string } }, @Param('friendId') fromUserId: string) {
+    return this.friends.acceptChallenge(req.user.id, fromUserId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle(FRIENDS_THROTTLE.decline)
+  @Post('api/friends/challenges/:friendId/decline')
+  declineChallenge(
+    @Request() req: { user: { id: string } },
+    @Param('friendId') fromUserId: string,
+  ) {
+    return this.friends.declineChallenge(req.user.id, fromUserId);
+  }
+
+  // The challenges this caller has out: what every CHALLENGE button greys itself
+  // from, so an invite already sent does not read as a fresh one after a reload.
+  @UseGuards(JwtAuthGuard)
+  @Get('api/friends/challenges/sent')
+  getSentChallenges(@Request() req: { user: { id: string } }) {
+    return this.friends.getSentChallenges(req.user.id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('api/friends/invites/pending')
-  getPendingInvite(@Request() req: { user: { id: string } }) {
-    return this.friends.getPendingInvite(req.user.id);
+  // Every live offer, newest first. It answered one object until 22.6; the strip is
+  // its first caller, and one challenger can no longer hide another.
+  getPendingInvites(@Request() req: { user: { id: string } }) {
+    return this.friends.getPendingInvites(req.user.id);
   }
 
   @UseGuards(JwtAuthGuard)
   @Throttle(FRIENDS_THROTTLE.dismissInvite)
-  @Post('api/friends/invites/dismiss')
-  dismissInvite(@Request() req: { user: { id: string } }) {
-    return this.friends.dismissInvite(req.user.id);
+  @Post('api/friends/invites/dismiss/:fromUserId')
+  // The field is named because hiding one offer must not hide the others (22.6).
+  dismissInvite(@Request() req: { user: { id: string } }, @Param('fromUserId') fromUserId: string) {
+    return this.friends.dismissInvite(req.user.id, fromUserId);
   }
 }

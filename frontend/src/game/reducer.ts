@@ -3,12 +3,21 @@
 // The engine is authoritative; the reducer keeps the UI in sync.
 
 import type { ClashState, GameState, LegalMove, MoveResult, PlayerColor } from './types';
+import { SEAT_COLORS } from '../theme';
 
 // `clash_start` may omit these three (older payloads); the reducer fills them.
+// `serverNow` is the frame's engine stamp for the clock offset; it is not part of
+// the stored clash state, only of the frame.
 type ClashPayload = Omit<ClashState, 'target' | 'attackerPresses' | 'defenderPresses'> &
-  Partial<Pick<ClashState, 'target' | 'attackerPresses' | 'defenderPresses'>>;
+  Partial<Pick<ClashState, 'target' | 'attackerPresses' | 'defenderPresses'>> & {
+    serverNow?: number;
+  };
 
 export type ClashResult = {
+  // Who attacked this round, whatever the outcome: the result FX is picked from it
+  // (`winner === attacker` splits a won round from a lost one). Optional so a frame from
+  // an older engine still reads; the overlay falls back to the live clash's attacker.
+  attacker?: PlayerColor;
   winner: PlayerColor;
   loser: PlayerColor;
   winnerPresses: number;
@@ -38,24 +47,31 @@ export type GameViewState = {
   status: GameState['status'];
   myColor: PlayerColor;
   readyPlayers: PlayerColor[];
-  /** Last dice value rolled by each color (populated from dice_rolled events). */
-  lastRolls: Partial<Record<PlayerColor, number>>;
-  /** True when the game is paused waiting for a disconnected player. */
+  // True when the game is paused waiting for a disconnected player.
   paused: boolean;
-  /** Whose turn the paused game is waiting on. Undefined when not paused. */
+  // Whose turn the paused game is waiting on. Undefined when not paused.
   pauseTurnOwner?: PlayerColor;
-  /** Live clash QTE. The overlay renders (and its keys listen) only while set. */
+  // Live clash QTE. The overlay renders (and its keys listen) only while set.
   clash: ClashState | null;
-  /** Set for the CLASH_RESULT card window; cleared by the overlay's onComplete. */
+  // Set for the CLASH_RESULT card window; cleared by the overlay's onComplete.
   clashResult: ClashResult | null;
-  /** Room rule: clash minigame on. */
+  // Room rule: clash minigame on.
   clashMode: boolean;
-  /** Room rule, inverted: true is hardcore, i.e. star squares no longer protect. */
+  // Room rule: how many times the required letter changes mid-clash (0, 1 or 2).
+  clashKeyShift: 0 | 1 | 2;
+  // Room rule, inverted: true is hardcore, i.e. star squares no longer protect.
   noSafeZones: boolean;
-  /** Any roll leaves prison instead of only a 6; false until the engine sends it. */
+  // Any roll leaves prison instead of only a 6; false until the engine sends it.
   freeExit: boolean;
-  /** Engine timestamp until which the clash result card freezes input. */
+  // Room rule: the attack animations (positive flag, independent of clash).
+  captureFx: boolean;
+  // Engine timestamp until which the clash result card freezes input.
   resultCardUntil?: number;
+  // When the room closes itself (engine ms), published by the room while a waiting
+  // room is below quorum. Undefined means no clock is running.
+  closesAt?: number;
+  // The account that hosts the room (from the roster frame), not a seat colour.
+  hostId?: string;
 };
 
 export function initialView(myColor: PlayerColor): GameViewState {
@@ -70,16 +86,17 @@ export function initialView(myColor: PlayerColor): GameViewState {
     status: 'waiting',
     myColor,
     readyPlayers: [],
-    lastRolls: {},
     paused: false,
     pauseTurnOwner: undefined,
     clash: null,
     clashResult: null,
-    // All three room rules default false: a standard room is clash off, free
-    // exit off, safe zones ON (the inverted flag is what makes that uniform).
+    // All room rules default false: a standard room is clash off, free exit off,
+    // safe zones ON (the inverted flag is what makes that uniform), no key switch.
     clashMode: false,
+    clashKeyShift: 0,
     noSafeZones: false,
     freeExit: false,
+    captureFx: false,
     resultCardUntil: undefined,
   };
 }
@@ -122,10 +139,21 @@ export function applyEvent(
         readyPlayers: s.readyPlayers ?? state.readyPlayers,
         paused: s.paused ?? false,
         pauseTurnOwner: s.pauseTurnOwner ?? undefined,
-        clash: s.clash ?? state.clash,
+        clash: s.clash
+          ? {
+              ...s.clash,
+              // The key-shift schedule rides the state, but its clock offset does not: only a `clash_start`
+              // frame carries `serverNow`. A rebuild of the SAME clash keeps the offset the frame gave it; a
+              // different clash starts at 0 (the device clock), which is how every other deadline already reads.
+              serverOffset:
+                state.clash?.startedAt === s.clash.startedAt ? (state.clash.serverOffset ?? 0) : 0,
+            }
+          : state.clash,
         clashMode: s.clashMode ?? state.clashMode,
+        clashKeyShift: s.clashKeyShift ?? state.clashKeyShift,
         noSafeZones: s.noSafeZones ?? state.noSafeZones,
         freeExit: s.freeExit ?? state.freeExit,
+        captureFx: s.captureFx ?? state.captureFx,
         resultCardUntil: s.resultCardUntil ?? state.resultCardUntil,
       };
     }
@@ -172,44 +200,70 @@ export function applyEvent(
         ...state,
         players,
         readyPlayers: payload.filter((p) => p.ready).map((p) => p.color),
+        hostId: typeof event.hostId === 'string' ? event.hostId : state.hostId,
+        // The roster frame carries the room's current deadline, so a joiner or a
+        // reload shows the remainder of the window that is already running.
+        closesAt: typeof event.closesAt === 'number' ? event.closesAt : state.closesAt,
       };
     }
+    case 'room_closing':
+      // The room published its own deadline: the banner counts down to this number and
+      // never computes one of its own. A null clears it (the room filled up or started).
+      return {
+        ...state,
+        closesAt: typeof event.closesAt === 'number' ? event.closesAt : undefined,
+      };
     case 'modifiers_updated':
       // One object both ways (no positional booleans). The engine broadcasts what
       // it actually persisted, so this is a mirror, never an optimistic guess.
       return {
         ...state,
         clashMode: Boolean(event.clashEnabled),
+        clashKeyShift:
+          event.clashKeyShift === 1 || event.clashKeyShift === 2 ? event.clashKeyShift : 0,
         noSafeZones: Boolean(event.noSafeZones),
         freeExit: Boolean(event.freeExit),
+        captureFx: Boolean(event.captureFx),
       };
     case 'my_color_changed':
       return { ...state, myColor: event.color as PlayerColor };
     case 'game_started':
-      return { ...state, status: 'active', lastRolls: {} };
+      return { ...state, status: 'active' };
     case 'dice_rolled': {
       const legalMoves = (event.legalMoves as LegalMove[] | undefined) ?? [];
-      // Key the roll to the PRE-event turn: the engine advances currentTurn before
-      // emitting on no-move/3x6 forfeit, so event.currentTurn can be the next player.
-      const roller = state.currentTurn;
+      // The frame names the seat that rolled. The engine advances the turn before emitting on a no-move
+      // roll or the third-six forfeit, so `event.currentTurn` is the NEXT seat; the roller has to come
+      // from the frame, never from a guess.
+      const roller = event.color as PlayerColor | undefined;
       return {
         ...state,
         diceValue: event.value as number,
         legalMoves,
         turnPhase: legalMoves.length > 0 ? 'WAITING_FOR_MOVE' : 'WAITING_FOR_ROLL',
         currentTurn: (event.currentTurn as PlayerColor | undefined) ?? state.currentTurn,
-        lastRolls: { ...state.lastRolls, [roller]: event.value as number },
+        players: roller
+          ? state.players.map((p) =>
+              p.color === roller ? { ...p, lastRoll: event.value as number } : p,
+            )
+          : state.players,
       };
     }
     case 'piece_moved':
-      return applyMove(state, event as unknown as MoveResult);
+      // The frame names the seat the engine left holding the turn, so the reducer takes
+      // it rather than predicting one. Only a frame from an older engine (no
+      // `currentTurn`) falls back to the rotation walk.
+      return applyMove(
+        state,
+        event as unknown as MoveResult,
+        event.currentTurn as PlayerColor | undefined,
+      );
     case 'game_ended':
       return { ...state, status: 'finished', winner: event.winner as PlayerColor };
     case 'clash_start': {
       const c = event as unknown as ClashPayload;
-      // Payloads may omit the press counts (bars start empty) and the target
-      // (the overlay then falls back to its own CLASH_TARGET constant). The
-      // chain's round fields pass straight through when the engine sends them.
+      // Payloads may omit the press counts (bars start empty) and the target (the overlay then falls
+      // back to its own CLASH_TARGET constant). The chain's round fields pass straight through when the
+      // engine sends them, and so does the key-shift schedule.
       return {
         ...state,
         clash: {
@@ -217,6 +271,7 @@ export function applyEvent(
           target: c.target ?? 42,
           attackerPresses: c.attackerPresses ?? 0,
           defenderPresses: c.defenderPresses ?? 0,
+          serverOffset: typeof c.serverNow === 'number' ? c.serverNow - Date.now() : 0,
         },
         clashResult: null,
       };
@@ -249,9 +304,8 @@ export function applyEvent(
           (event.resultCardUntil as number | null | undefined) ?? state.resultCardUntil,
       };
     case 'clash_card_released':
-      // The card keeps its own clock: the overlay's timer ends it at CLASH_RESULT_MS.
-      // The engine emits this a round trip into the card, so it only carries the
-      // shortened freeze; clearing here would hide the result before it is read.
+      // The card keeps its own clock: the overlay's timer ends it at the card's own length (2700 on a
+      // pair, 3600 on a wall and 4000 on a breach — `clashCardMs` in game/timing.ts).
       return {
         ...state,
         resultCardUntil: (event.resultCardUntil as number | undefined) ?? state.resultCardUntil,
@@ -301,7 +355,7 @@ export function applyEvent(
         ),
       };
     case 'turn_skipped':
-      // A held turn passed without a move: Skip on the armed Barrier Buster exit.
+      // A held turn passed without a move: Skip on the armed Wall Breaker exit.
       // No piece moved, so nothing else needs re-deriving, and the engine names
       // the seat that takes over.
       return {
@@ -315,7 +369,10 @@ export function applyEvent(
   }
 }
 
-function applyMove(state: GameViewState, move: MoveResult): GameViewState {
+// `held` is the seat the engine named as next on the frame. When it is there the reducer takes it,
+// because the engine has already applied the whole turn rule (the rotation, the bonus roll, a
+// forfeit, the win).
+function applyMove(state: GameViewState, move: MoveResult, held?: PlayerColor): GameViewState {
   const pieces = state.pieces.map((p) => {
     // Captured-first precedence: a repelled clash sends the mover to prison instead of
     // the landing square. A normal move never lists its own mover as captured, so
@@ -342,19 +399,20 @@ function applyMove(state: GameViewState, move: MoveResult): GameViewState {
     diceValue: move.diceValue,
     legalMoves: [],
     turnPhase: 'WAITING_FOR_ROLL',
-    currentTurn: move.bonusRoll ? move.color : nextTurn(state.players, move.color),
+    currentTurn: held ?? (move.bonusRoll ? move.color : nextTurn(state.players, move.color)),
   };
 }
 
+// Fallback only: taken when a `piece_moved` frame arrives without `currentTurn` (an engine built
+// before the field existed). Mirror of the engine's turn advance (`player-handler.ts`): the next
+// seat in COLOUR order takes the turn unless it has left.
 function nextTurn(players: GameState['players'], from: PlayerColor): PlayerColor {
-  const idx = players.findIndex((x) => x.color === from);
+  const idx = SEAT_COLORS.indexOf(from);
   if (idx === -1) return from;
-  // Mirror of the engine's turn advance: the next seat in players[] order takes
-  // the turn unless it has left. A disconnected seat with an open grace window
-  // holds the turn, so the prediction must not skip past it.
-  for (let i = 1; i <= players.length; i++) {
-    const p = players[(idx + i) % players.length];
-    if (p.status === 'active' || p.status === 'disconnected') return p.color;
+  for (let i = 1; i <= SEAT_COLORS.length; i++) {
+    const color = SEAT_COLORS[(idx + i) % SEAT_COLORS.length];
+    const seat = players.find((p) => p.color === color);
+    if (seat && (seat.status === 'active' || seat.status === 'disconnected')) return color;
   }
   return from;
 }

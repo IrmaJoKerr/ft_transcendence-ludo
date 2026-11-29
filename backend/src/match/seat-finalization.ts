@@ -31,7 +31,7 @@ export async function isSeatFinalized(
 
 // Whether the engine has already started the game in this room. Read from the
 // engine state, because the match:* hash can lag behind it. The full rule is in
-// docs/backend/backend-match-module.md.
+// docs/backend/Backend-match-module.md.
 export async function isEngineGameStarted(redis: Redis, gameId: string): Promise<boolean> {
   if (!gameId) return false;
   const raw = await redis.hget(`game:${gameId}`, 'state');

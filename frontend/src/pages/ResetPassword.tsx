@@ -7,7 +7,6 @@ import { FieldError } from '../components/FieldError';
 import { navigate } from '../router';
 import { useApp } from '../store';
 import { passwordMeetsPolicy } from '../validatePassword';
-import '../styles/retrowave.css';
 import {
   RETRO_AUTH_BTN,
   RETRO_AUTH_ERROR,
@@ -18,15 +17,14 @@ import {
   RETRO_AUTH_SUBTITLE,
   RETRO_AUTH_TITLE,
 } from '../styles/tw';
+import { retroAudio } from '../utils/audio';
 
 // Errors are held as locale keys, not translated strings: switching language
 // then re-renders a live message instead of leaving the previous language on
 // screen. Both keys exist in en, fr and ms.
 type FieldMessage = 'passwordInfo.error' | 'auth.passwordMismatch' | null;
 
-/**
- * Reset step 2 for an emailed link: the token sits in the URL fragment, never sent.
- */
+// Reset step 2 for an emailed link: the token sits in the URL fragment, never sent.
 export function ResetPassword() {
   const { t } = useTranslation();
   const { resetPassword } = useApp();
@@ -69,6 +67,7 @@ export function ResetPassword() {
           <div className={RETRO_AUTH_MUTED} style={{ fontSize: '13px' }}>
             <a
               onClick={() => {
+                retroAudio.playUiBeep(640, 0.05);
                 navigate('/forgot-password');
               }}
               className={RETRO_AUTH_LINK}
@@ -101,6 +100,7 @@ export function ResetPassword() {
     <RetroAuthLayout tag={t('auth.chooseNewPasswordTag')}>
       <form
         onSubmit={(e) => {
+          retroAudio.playUiBeep(880, 0.05);
           void onSubmit(e);
         }}
         style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 20 }}

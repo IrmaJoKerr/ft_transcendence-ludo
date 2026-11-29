@@ -3,201 +3,13 @@ import { createPortal } from 'react-dom';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Notification } from '../hooks/useNotifications';
+import { useNotifications } from '../hooks/useNotifications';
 import { navigate } from '../router';
-import { useApp } from '../store';
-import type { PlayerColor } from '../game/types';
 import { retroAudio } from '../utils/audio';
 import { RETRO_BTN, THEME_TRIGGER_BTN_BASE } from '../styles/tw';
 import { railButtonStyle, railHoverHandlers } from './railButton';
-
-// **Helpers**
-
-function getNotificationTypeBadge(type: string): {
-  tagKey: string;
-  defaultTag: string;
-  color: string;
-} {
-  switch (type) {
-    case 'game_invite':
-      return {
-        tagKey: 'notifications.matchChallengeTag',
-        defaultTag: '[MATCH_INVITE]',
-        color: 'var(--accent-cyan, #00f0ff)',
-      };
-    case 'friend_request':
-      return {
-        tagKey: 'notifications.linkReqTag',
-        defaultTag: '[FRIEND_REQ]',
-        color: 'var(--accent-pink, #ff007f)',
-      };
-    case 'friend_accepted':
-      return {
-        tagKey: 'notifications.linkEstablishedTag',
-        defaultTag: '[FRIEND_ACK]',
-        color: 'var(--accent-yellow, #ffe600)',
-      };
-    case 'achievement':
-      return {
-        tagKey: 'notifications.achievementTag',
-        defaultTag: '[ACHIEVEMENT]',
-        color: '#00ff88',
-      };
-    case 'match_finished':
-      return {
-        tagKey: 'notifications.matchEndTag',
-        defaultTag: '[MATCH_COMPLETE]',
-        color: '#00ff88',
-      };
-    case 'match_cancelled':
-      return {
-        tagKey: 'notifications.matchCancelledTag',
-        defaultTag: '[MATCH_ABORTED]',
-        color: 'var(--accent-yellow, #ffe600)',
-      };
-    case 'friend_removed':
-      return {
-        tagKey: 'notifications.friendRemovedTag',
-        defaultTag: '[LINK_SEVERED]',
-        color: 'var(--accent-pink, #ff007f)',
-      };
-    case 'friend_declined':
-      return {
-        tagKey: 'notifications.friendDeclinedTag',
-        defaultTag: '[LINK_REJECTED]',
-        color: 'var(--accent-yellow, #ffe600)',
-      };
-    case 'friend_online':
-      return {
-        tagKey: 'notifications.friendOnlineTag',
-        defaultTag: '[PILOT_ONLINE]',
-        color: '#00ff88',
-      };
-    case 'friend_offline':
-      return {
-        tagKey: 'notifications.friendOfflineTag',
-        defaultTag: '[PILOT_OFFLINE]',
-        color: 'var(--accent-yellow, #ffe600)',
-      };
-    case 'profile_updated':
-      return {
-        tagKey: 'notifications.profileUpdatedTag',
-        defaultTag: '[PROFILE_UPDATED]',
-        color: 'var(--accent-cyan, #00f0ff)',
-      };
-    case 'display_name_changed':
-      return {
-        tagKey: 'notifications.displayNameChangedTag',
-        defaultTag: '[CALLSIGN_CHANGED]',
-        color: 'var(--accent-cyan, #00f0ff)',
-      };
-    default:
-      return {
-        tagKey: 'notifications.sysBroadcastTag',
-        defaultTag: '[SYS_MSG]',
-        color: 'var(--accent-cyan, #00f0ff)',
-      };
-  }
-}
-
-// Notification.payload is typed as an object, but the backend historically sent
-// a JSON string for some rows. Keep the defensive parse for old/streamed rows.
-function parseNotificationPayload(raw: Record<string, unknown>): Record<string, unknown> {
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      return {};
-    }
-  }
-  return raw;
-}
-
-function renderNotificationBody(
-  n: Notification,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
-  const payload = parseNotificationPayload(n.payload);
-  const from = payload.fromUsername ? String(payload.fromUsername) : 'UNKNOWN';
-
-  switch (n.type) {
-    case 'friend_request':
-      return <span>{t('notifications.friendRequestText', { username: from })}</span>;
-    case 'friend_accepted':
-      return <span>{t('notifications.friendAcceptedText', { username: from })}</span>;
-    case 'game_invite':
-      return <span>{t('notifications.matchChallengeText', { username: from })}</span>;
-    case 'achievement': {
-      const nameKey = payload.nameKey as string | undefined;
-      const name = nameKey ? t(nameKey) : '';
-      return name ? <span>{name}!</span> : <span>{t('notifications.achievementUnlocked')}</span>;
-    }
-    case 'friend_removed':
-      return <span>{t('notifications.friendRemovedText', { username: from })}</span>;
-    case 'friend_declined':
-      return <span>{t('notifications.friendDeclinedText', { username: from })}</span>;
-    case 'friend_online':
-      return (
-        <span>
-          {t('notifications.friendOnlineText', { displayName: payload.displayName ?? from })}
-        </span>
-      );
-    case 'friend_offline':
-      return (
-        <span>
-          {t('notifications.friendOfflineText', { displayName: payload.displayName ?? from })}
-        </span>
-      );
-    case 'match_cancelled':
-      return <span>{t('notifications.matchCancelledText', { username: from })}</span>;
-    case 'match_finished': {
-      const rank = payload.rank;
-      const winner = payload.winnerUsername ? String(payload.winnerUsername) : 'A rival';
-      return rank === 1 ? (
-        <span>{t('notifications.matchEndWonText')}</span>
-      ) : (
-        <span>{t('notifications.matchEndLostText', { winner })}</span>
-      );
-    }
-    case 'profile_updated': {
-      const items = Array.isArray(payload.items) ? (payload.items as string[]) : [];
-      const labels = items
-        .map((i) => t(`notifications.profileItem${i.charAt(0).toUpperCase()}${i.slice(1)}`))
-        .join(', ');
-      return (
-        <span>
-          {t('notifications.profileUpdatedText', { item: labels || t('notifications.unknown') })}
-        </span>
-      );
-    }
-    case 'display_name_changed': {
-      const oldName = payload.oldDisplayName ? String(payload.oldDisplayName) : from;
-      const newName = payload.displayName ? String(payload.displayName) : 'UNKNOWN';
-      return (
-        <span>
-          {t('notifications.displayNameChangedText', {
-            displayName: oldName,
-            newDisplayName: newName,
-          })}
-        </span>
-      );
-    }
-    default:
-      return <span>{t('notifications.systemTransmissionText')}</span>;
-  }
-}
-
-function timeAgo(
-  iso: string,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return t('notifications.justNow');
-  if (mins < 60) return t('notifications.minsAgo', { count: mins });
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return t('notifications.hoursAgo', { count: hrs });
-  return t('notifications.daysAgo', { count: Math.floor(hrs / 24) });
-}
+import { destinationFor } from './notificationDestination';
+import { NotificationRow } from './NotificationRow';
 
 // **Component**
 
@@ -218,16 +30,19 @@ export function NotificationBell({
   onMarkAllRead: () => void;
   placement?: 'bottom-right' | 'right';
   fullWidth?: boolean;
-  /** Icon-only trigger (no text pill): used by RetroNavbar's collapsed sidebar rail. */
+  // Icon-only trigger (no text pill): used by RetroNavbar's collapsed sidebar rail.
   compact?: boolean;
   containerStyle?: CSSProperties;
   buttonStyle?: CSSProperties;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  // The panel's open state lives in the notification context: the digest toast at
+  // the app root has to be able to open it (Phase 4).
+  const { bellOpen, setBellOpen, unavailable, markReadMany } = useNotifications();
+  const open = bellOpen;
+  const setOpen = setBellOpen;
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { setActiveMatch } = useApp();
 
   const list = Array.isArray(notifications) ? notifications : [];
   const count = typeof unreadCount === 'number' ? unreadCount : list.filter((n) => !n.read).length;
@@ -244,7 +59,7 @@ export function NotificationBell({
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
+  }, [open, setOpen]);
 
   // Portalled to <body> so no ancestor stacking context can trap it; position
   // comes from the trigger's bounding box (see component docs, Implementation
@@ -286,35 +101,27 @@ export function NotificationBell({
     setOpen(!open);
   };
 
+  // A row routes or acknowledges (22.7). A router takes the reader to the page that
+  // holds the state and clears every row that would land them in the same place; a
+  // stamp clears itself and stays where it is, because no page shows it.
   const handleItemClick = (n: Notification) => {
-    if (n.id) {
-      onMarkRead(n.id);
-    }
     try {
       retroAudio.playUiBeep(640, 0.05);
     } catch {
       // Audio can be blocked before a user gesture: never fail the UI for it.
     }
 
-    const p = parseNotificationPayload(n.payload);
-
-    if (n.type === 'game_invite') {
-      setActiveMatch({
-        gameId: p.gameId as string,
-        token: p.token as string,
-        color: p.color as PlayerColor,
-        inviteCode: p.inviteCode as string | undefined,
-        mode: 'pvp',
-        playerCount: 4,
-      });
-      if (p.gameId) {
-        navigate(`/game?gameId=${p.gameId}`);
-      }
-      setOpen(false);
-    } else if (n.type === 'friend_request' || n.type === 'friend_accepted') {
-      navigate('/friends');
-      setOpen(false);
+    const to = destinationFor(n);
+    if (!to) {
+      onMarkRead(n.id);
+      return;
     }
+
+    const ids = list.filter((row) => destinationFor(row) === to).map((row) => row.id);
+    if (ids.length > 1) markReadMany(ids);
+    else onMarkRead(n.id);
+    setOpen(false);
+    navigate(to);
   };
 
   const handleClearAll = (e: React.MouseEvent) => {
@@ -345,9 +152,11 @@ export function NotificationBell({
         right: 'auto',
         width: 350,
         maxHeight: 460,
-        background: 'linear-gradient(180deg, rgba(20, 6, 46, 0.96), rgba(10, 2, 28, 0.98))',
-        border: '1.5px solid var(--accent-cyan, #00f0ff)',
-        boxShadow: '0 0 25px rgba(0, 240, 255, 0.25), 0 20px 60px rgba(0, 0, 0, 0.95)',
+        background:
+          'linear-gradient(180deg, rgb(var(--bg-raise-rgb) / 0.96), rgb(var(--bg-panel-rgb) / 0.98))',
+        border: '1.5px solid var(--accent-cyan)',
+        boxShadow:
+          '0 0 25px rgb(var(--accent-cyan-rgb) / 0.25), 0 20px 60px rgb(var(--shade-rgb) / 0.95)',
         borderRadius: 14,
         // Portaled to <body> (see useLayoutEffect above), so this z-index
         // only has to beat other <body>-level layers (modals at 10002).
@@ -367,9 +176,10 @@ export function NotificationBell({
         right: coords ? coords.right : -9999,
         width: 380,
         maxHeight: 460,
-        background: 'rgba(10, 4, 24, 0.96)',
-        border: '1.5px solid var(--accent-cyan, #00f0ff)',
-        boxShadow: '0 0 25px rgba(0, 240, 255, 0.25), 0 16px 40px rgba(0, 0, 0, 0.9)',
+        background: 'rgb(var(--bg-panel-rgb) / 0.96)',
+        border: '1.5px solid var(--accent-cyan)',
+        boxShadow:
+          '0 0 25px rgb(var(--accent-cyan-rgb) / 0.25), 0 16px 40px rgb(var(--shade-rgb) / 0.9)',
         borderRadius: 4,
         // Portaled to <body> (see useLayoutEffect above) so this always
         // renders above every other element, regardless of which stacking
@@ -416,8 +226,8 @@ export function NotificationBell({
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  background: '#ff007f',
-                  boxShadow: '0 0 6px #ff007f',
+                  background: 'var(--accent-pink)',
+                  boxShadow: '0 0 6px var(--accent-pink)',
                 }}
               />
             )}
@@ -461,9 +271,9 @@ export function NotificationBell({
                 fontWeight: 900,
                 padding: '2px 7px',
                 borderRadius: 4,
-                background: count > 0 ? '#ff007f' : 'rgba(255, 255, 255, 0.1)',
-                color: count > 0 ? '#ffffff' : 'var(--text-muted)',
-                boxShadow: count > 0 ? '0 0 8px #ff007f' : 'none',
+                background: count > 0 ? 'var(--accent-pink)' : 'rgb(var(--ink-rgb) / 0.1)',
+                color: count > 0 ? 'var(--text-main)' : 'var(--text-muted)',
+                boxShadow: count > 0 ? '0 0 8px var(--accent-pink)' : 'none',
               }}
             >
               {count > 0 ? count : '0'}
@@ -493,8 +303,8 @@ export function NotificationBell({
               width: 7,
               height: 7,
               borderRadius: '50%',
-              background: count > 0 ? 'var(--accent-pink, #ff007f)' : '#33ff88',
-              boxShadow: count > 0 ? '0 0 8px #ff007f' : '0 0 6px #33ff88',
+              background: count > 0 ? 'var(--accent-pink)' : 'var(--state-on)',
+              boxShadow: count > 0 ? '0 0 8px var(--accent-pink)' : '0 0 6px var(--state-on)',
               animation: count > 0 ? 'pulse 1.2s infinite' : 'none',
               flexShrink: 0,
               display: 'inline-block',
@@ -521,8 +331,8 @@ export function NotificationBell({
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '10px 14px',
-              background: 'rgba(0, 240, 255, 0.12)',
-              borderBottom: '1px solid rgba(0, 240, 255, 0.3)',
+              background: 'rgb(var(--accent-cyan-rgb) / 0.12)',
+              borderBottom: '1px solid rgb(var(--accent-cyan-rgb) / 0.3)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -530,7 +340,7 @@ export function NotificationBell({
                 style={{
                   fontFamily: 'var(--font-heading, monospace)',
                   fontSize: '0.78rem',
-                  color: 'var(--accent-cyan, #00f0ff)',
+                  color: 'var(--accent-cyan)',
                   letterSpacing: 1,
                   fontWeight: 'bold',
                 }}
@@ -584,98 +394,20 @@ export function NotificationBell({
                   letterSpacing: 0.5,
                 }}
               >
-                {t('notifications.noTransmissions')}
+                {unavailable ? t('notifications.unavailable') : t('notifications.noTransmissions')}
               </div>
             ) : (
-              list.slice(0, 30).map((n) => {
-                const badge = getNotificationTypeBadge(n.type);
-                return (
-                  <div
+              // Sixty rows, sixty unread: the store's cap and the render's bound
+              // are one number, so nothing a client can receive is hidden (22.8).
+              list
+                .slice(0, 60)
+                .map((n) => (
+                  <NotificationRow
                     key={n.id}
-                    onClick={() => handleItemClick(n)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 10,
-                      padding: '12px 14px',
-                      cursor: 'pointer',
-                      borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                      background: n.read ? 'transparent' : 'rgba(0, 240, 255, 0.08)',
-                      transition: 'background 0.15s ease',
-                    }}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.background = 'rgba(0, 240, 255, 0.15)')
-                    }
-                    onMouseLeave={(e) =>
-                      (e.currentTarget.style.background = n.read
-                        ? 'transparent'
-                        : 'rgba(0, 240, 255, 0.08)')
-                    }
-                  >
-                    {/* Unread diamond indicator */}
-                    <span
-                      style={{
-                        marginTop: 3,
-                        fontSize: '0.65rem',
-                        color: n.read ? 'transparent' : 'var(--accent-pink, #ff007f)',
-                      }}
-                    >
-                      ◆
-                    </span>
-
-                    <div
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 3,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: '0.65rem',
-                            color: badge.color,
-                            fontFamily: 'var(--font-mono, monospace)',
-                            fontWeight: 'bold',
-                          }}
-                        >
-                          {t(badge.tagKey, badge.defaultTag)}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: '0.62rem',
-                            color: 'var(--text-muted, #8a7a64)',
-                            fontFamily: 'var(--font-mono, monospace)',
-                          }}
-                        >
-                          {timeAgo(n.createdAt, t)}
-                        </span>
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: '0.78rem',
-                          fontWeight: n.read ? 'normal' : 'bold',
-                          color: n.read ? 'var(--text-muted, #aaa)' : '#ffffff',
-                          lineHeight: 1.35,
-                          fontFamily: 'var(--font-mono, monospace)',
-                        }}
-                      >
-                        {renderNotificationBody(n, t)}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+                    notification={n}
+                    onActivate={() => handleItemClick(n)}
+                  />
+                ))
             )}
           </div>
         </div>,

@@ -19,7 +19,7 @@ const EXPIRED_CHANNEL = '__keyevent@0__:expired';
 
 // Sends transactional email (verification, 2FA, password reset, email change)
 // over SMTP, or logs it when SMTP_CREDENTIALS is unset. Also emails the lapsed
-// email-change notice; see docs/backend/backend-auth-module.md ("Email delivery").
+// email-change notice; see docs/backend/Backend-auth-module.md ("Email delivery").
 @Injectable()
 export class MailService implements OnModuleInit, OnModuleDestroy {
   // Logger for SMTP and subscription warnings, and for the dev-mode mail lines.
@@ -29,7 +29,8 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
   // "From" address, taken from the SMTP credentials.
   private from = '';
   // Subscriber-mode connection for expiry events. A subscribed client cannot run
-  // ordinary commands, so this connection is not used for anything else.
+  // ordinary commands, so this connection is not used for anything else: it is
+  // intentionally separate from the module's shared REDIS_CLIENT.
   private readonly redis: Redis;
 
   constructor(private readonly prisma: PrismaService) {
@@ -44,7 +45,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
         secure: false, // 587 = STARTTLS
         auth: { user, pass },
         // Reuse one authenticated socket instead of repeating the TCP, STARTTLS
-        // and AUTH handshake for every email (see docs/backend/backend-auth-module.md).
+        // and AUTH handshake for every email (see docs/backend/Backend-auth-module.md).
         pool: true,
         maxConnections: 1,
         maxMessages: 100,

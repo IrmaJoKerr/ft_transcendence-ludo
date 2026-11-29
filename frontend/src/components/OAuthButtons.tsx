@@ -1,4 +1,4 @@
-import { btnOutline } from '../theme';
+import { OAUTH_BTN } from '../styles/tw';
 
 const PROVIDERS = [
   { name: '42', icon: '/forty_two.png', path: '/api/auth/42' },
@@ -6,7 +6,7 @@ const PROVIDERS = [
   { name: 'Google', icon: '/google.png', path: '/api/auth/google' },
 ] as const;
 
-/** Row of OAuth provider buttons (42 / GitHub / Google) shared by login and signup. */
+// Row of OAuth provider buttons (42 / GitHub / Google) shared by login and signup.
 export function OAuthButtons() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
@@ -16,15 +16,7 @@ export function OAuthButtons() {
           onClick={() => {
             window.location.href = p.path;
           }}
-          style={{
-            ...btnOutline,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            padding: '11px 10px',
-            fontSize: 14,
-          }}
+          className={OAUTH_BTN}
         >
           <img src={p.icon} alt={p.name} style={{ width: 18, height: 18, objectFit: 'contain' }} />
           {p.name}
@@ -34,7 +26,7 @@ export function OAuthButtons() {
   );
 }
 
-/** "OR" hairline divider used around the OAuth row. */
+// "OR" hairline divider used around the OAuth row.
 export function OrDivider({ text = 'OR' }: { text?: string }) {
   return (
     <div

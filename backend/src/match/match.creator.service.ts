@@ -1,19 +1,24 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma.service';
-import { requireSecret, secret } from '../secrets';
-import Redis from 'ioredis';
-import { BOT_PREFIX, isBotUserId } from '../common/botname-enforce';
+import { requireSecret } from '../secrets';
+import type Redis from 'ioredis';
+import { REDIS_CLIENT } from '../common/redis-client';
+import { BOT_PREFIX } from '../common/botname-enforce';
+import { publishRoomsChanged } from '../common/channels';
 import { signEngineToken } from './engine-token.util';
+import { GAME_STATE_TTL_S } from '../__shared__/timing.constants';
 import { isEngineGameStarted, isSeatFinalized } from './seat-finalization';
-import { hasLiveMatch } from './active-game';
+import { findSeatedMatch } from './active-game';
 import { GUEST_TOKEN_TTL_S, GuestLimitService, guestIpHash } from './guest-limit.service';
 import { guestTokenKey, guestUserId, mintGuestToken } from './guest-token.util';
+import { botProfileHashFields } from './bot-profile';
 import type { CreateGuestMatchDto } from './dto/create-guest-match.dto';
 import {
   normalizeRoomRules,
@@ -21,8 +26,8 @@ import {
   roomRuleHashFields,
   type RoomRules,
 } from './room-rules';
+import { SLOT_COLORS } from './slot-colors';
 
-const SLOT_COLORS = ['blue', 'red', 'green', 'yellow'];
 const FRONTEND_URL = requireSecret('FRONTEND_URL');
 export const ENGINE_WS_URL = FRONTEND_URL.replace(/^http/, 'ws');
 
@@ -69,9 +74,6 @@ function botLabel(color: string, name?: unknown): string | null {
 // random-match matching. Writes match:* hashes to Redis. Used by
 // MatchService (called from match.controller.ts and friends.service.ts).
 export class MatchCreatorService {
-  // Redis client for match:* game hashes and per-user create locks.
-  private redis: Redis;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -79,15 +81,8 @@ export class MatchCreatorService {
     // single job is to allocate a room, and a failed allocation must give the
     // reserved slots back in the same call.
     private readonly guests: GuestLimitService,
-  ) {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
-    this.redis.on('error', (error) => {
-      console.error('Redis error:', error.message);
-    });
-  }
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
 
   // Create a new match room (PvP, PvE, or hotseat). PvP rooms start in WAITING;
   // PvE/hotseat start immediately in ACTIVE with bot slots filled.
@@ -99,6 +94,11 @@ export class MatchCreatorService {
     botColors?: string[],
     botNames?: string[],
     seatColors?: string[],
+    // The host's own corner. Required at runtime in every mode: a seat owns a colour,
+    // and the host picks theirs before anybody else's is decided. Optional in the
+    // signature because it follows optional seat params; `createMatchLocked` refuses
+    // its absence (MATCH_INVALID_COLOR), so there is still no fallback colour.
+    hostColor?: string,
     // The host's room rules from the same create payload as the seats. Normalized
     // here, at the service boundary, so every caller gets the same defaults; the
     // hash write below takes the normalized object only.
@@ -151,6 +151,7 @@ export class MatchCreatorService {
         botColors,
         botNames,
         seatColors,
+        hostColor,
         roomRules,
       ),
     );
@@ -186,6 +187,8 @@ export class MatchCreatorService {
     botColors?: string[],
     botNames?: string[],
     seatColors?: string[],
+    // The host's picked corner; refused below when absent, never defaulted.
+    hostColor?: string,
     // Always the NORMALIZED rules, never raw wire values: this is the path that
     // writes Redis. The default keeps a caller that has none on the standard room
     // (the public entry point normalizes, so it always passes one).
@@ -195,94 +198,55 @@ export class MatchCreatorService {
     // lets the engine release the concurrency slot when the game ends.
     opts: { guestToken?: string; guestIpHash?: string } = {},
   ) {
-    // Strict lock: a caller already in a live game must not open a second room,
-    // whatever the mode. Checked before the PvP reuse below. Guests skip it: their
-    // per-mint id can never match, and the scan would be wasted work.
-    if (!opts.guestToken && (await hasLiveMatch(this.redis, userId))) {
-      throw new ForbiddenException({
-        code: 'MATCH_ACTIVE_GAME',
-        message:
-          'You already have an active game. Leave it before creating or joining a new match.',
-      });
-    }
-
-    // Idempotent create: a PvP create by a player who already has a seat in one
-    // of their own PvP lobby rooms returns that seat instead of opening a second
-    // room. Rooms whose game has already started are never reused.
+    // Idempotent create first: a PvP create by a player who already has a seat in one
+    // of their own PvP lobby rooms returns that seat instead of opening a second room.
+    // Rooms whose game has already started are never reused.
     if (mode === 'pvp') {
       const reusable = await this.findReusableRoom(userId);
       if (reusable) return this.handoffExistingRoom(reusable, userId);
     }
 
+    // One seat at a time: any other room the caller is seated in, waiting or live,
+    // refuses a second one. Guests skip it: their per-mint id can never match, and
+    // the scan would be wasted work.
+    if (!opts.guestToken && (await findSeatedMatch(this.redis, userId))) {
+      throw new ForbiddenException({
+        code: 'MATCH_ALREADY_SEATED',
+        message:
+          'You are already seated in a game. Return to it, or click Abort to leave it before creating or joining another.',
+      });
+    }
+
     const gameId = crypto.randomUUID();
     const totalBots = botCount;
     const isPvP = mode === 'pvp';
-    const player1Color = SLOT_COLORS[0];
+
+    const {
+      hostColor: seatedHostColor,
+      hostSlot,
+      colorSlot,
+      resolvedSeatColors,
+    } = this.resolveSeatColors(playerCount, seatColors, hostColor, isPvP);
 
     const updates: Record<string, string> = {
       id: gameId,
       status: isPvP ? 'WAITING' : 'ACTIVE',
       gameType: mode.toUpperCase(),
       playerCount: playerCount.toString(),
-      player1_id: userId,
-      player1_color: player1Color,
+      // The host is its own field: the seat they occupy is their colour's slot, so
+      // `player1_id` can no longer stand in for "who created this room".
+      hostId: userId,
+      [`player${hostSlot}_id`]: userId,
+      [`player${hostSlot}_color`]: seatedHostColor,
       createdAt: Date.now().toString(),
+      seatColors: resolvedSeatColors.join(','),
     };
-
-    // Slot→color mapping is fixed by index (0=blue,1=red,2=green,3=yellow).
-    // Persist the exact seat order so the engine creates matching colors :
-    // hotseat can skip seats (e.g. blue + green + yellow, no red).
-    const colorSlot = new Map<string, number>(SLOT_COLORS.map((c, i) => [c, i + 1]));
-    const resolvedSeatColors =
-      Array.isArray(seatColors) && seatColors.length > 0
-        ? seatColors
-        : SLOT_COLORS.slice(0, playerCount);
-    if (resolvedSeatColors.length !== playerCount) {
-      throw new BadRequestException({
-        code: 'MATCH_SEAT_COLORS_LENGTH',
-        message: 'seatColors must have exactly playerCount entries',
-      });
-    }
-    for (const c of resolvedSeatColors) {
-      if (!colorSlot.has(c)) {
-        throw new BadRequestException(`Invalid seat color: ${c}`);
-      }
-    }
-    if (resolvedSeatColors[0] !== SLOT_COLORS[0]) {
-      throw new BadRequestException({
-        code: 'MATCH_HOST_BLUE',
-        message: 'The host (first seat) must be blue',
-      });
-    }
-    updates.seatColors = resolvedSeatColors.join(',');
 
     if (isPvP) {
       updates.inviteCode = generateInviteCode();
     } else {
       updates.startedAt = Date.now().toString();
-      const assignedBotColors =
-        Array.isArray(botColors) && botColors.length > 0
-          ? botColors
-          : SLOT_COLORS.slice(1, 1 + totalBots);
-      if (assignedBotColors.length !== totalBots) {
-        throw new BadRequestException({
-          code: 'MATCH_BOT_COLORS',
-          message: 'botColors must match botCount',
-        });
-      }
-      for (const [index, color] of assignedBotColors.entries()) {
-        const slot = colorSlot.get(color);
-        if (!slot || slot < 2 || slot > 4) {
-          throw new BadRequestException(`Invalid bot color: ${color}`);
-        }
-        updates[`player${slot}_id`] = BOT_PREFIX + color;
-        updates[`player${slot}_color`] = color;
-        // Display label only: the bot's identity stays `bot-<color>`. `botNames`
-        // is index-aligned with `botColors`, so it carries the name the lobby
-        // assigned each seat. A blank or missing name leaves the key out.
-        const botName = botLabel(color, botNames?.[index]);
-        if (botName) updates[`player${slot}_displayName`] = botName;
-      }
+      this.assignBots(updates, colorSlot, seatedHostColor, totalBots, botColors, botNames);
     }
 
     // The room rules, written by the same hset as the seats, so a room never
@@ -298,28 +262,8 @@ export class MatchCreatorService {
       if (opts.guestIpHash) updates.guestIpHash = opts.guestIpHash;
     }
 
-    await this.redis.hset(`match:${gameId}`, updates);
-    await this.redis.expire(`match:${gameId}`, 86400);
-
-    // A guest gets the opaque token minted for it: no JWT, no account lookups
-    // (a `guest-` id has no user row), and the engine resolves it from the
-    // registry in Redis instead of verifying a signature.
-    let token: string;
-    if (opts.guestToken) {
-      token = opts.guestToken;
-    } else {
-      const username = await this.resolveUsername(userId);
-      const displayName = await this.resolveDisplayName(userId);
-      token = signEngineToken(this.jwt, {
-        gameId,
-        playerId: userId,
-        username: username ?? undefined,
-        displayName,
-        role: 'player1',
-        mode,
-        color: player1Color,
-      });
-    }
+    await this.writeRoomAndPublish(gameId, updates);
+    const token = await this.mintToken(userId, gameId, mode, seatedHostColor, opts);
 
     // mode + playerCount are required: the frontend persists activeMatch for
     // refresh/reconnect and branches on mode. Without them a refresh makes
@@ -328,7 +272,7 @@ export class MatchCreatorService {
       gameId,
       token,
       engineUrl: ENGINE_WS_URL,
-      color: player1Color,
+      color: seatedHostColor,
       mode,
       playerCount,
       rules,
@@ -337,6 +281,162 @@ export class MatchCreatorService {
       result.inviteCode = updates.inviteCode;
     }
     return result;
+  }
+
+  // Slot→color mapping is fixed by index (0=blue,1=red,2=green,3=yellow): the
+  // slot is the colour's own address in the hash, and a participant is written at
+  // the slot of the colour they hold. It is never used to derive a colour back.
+  // The host picks first, so their seat is their colour's seat: slot 1 is no longer
+  // "the host slot", it is blue's slot, and the host lands wherever their pick is.
+  // No fallback: a create without a colour is refused here, before anything is written.
+  private resolveSeatColors(
+    playerCount: number,
+    seatColors: string[] | undefined,
+    hostColor: string | undefined,
+    isPvP: boolean,
+  ): {
+    hostColor: string;
+    hostSlot: number;
+    colorSlot: Map<string, number>;
+    resolvedSeatColors: string[];
+  } {
+    const colorSlot = new Map<string, number>(SLOT_COLORS.map((c, i) => [c, i + 1]));
+    const hostSlot = hostColor ? colorSlot.get(hostColor) : undefined;
+    if (!hostColor || hostSlot === undefined) {
+      throw new BadRequestException({
+        code: 'MATCH_INVALID_COLOR',
+        message: `hostColor is required and must be one of ${SLOT_COLORS.join(', ')}`,
+      });
+    }
+
+    // Persist the exact seat list so the engine seats matching colors: hotseat can
+    // skip seats (e.g. blue + green + yellow, no red), and this order is what keeps
+    // a skipped corner skipped. It is seat identity, not the rotation — turn order
+    // is colour order (blue → red → green → yellow), which the engine applies at the
+    // start gate. A caller with no explicit order gets the host's corner first, then
+    // the free corners in canonical order.
+    const resolvedSeatColors =
+      Array.isArray(seatColors) && seatColors.length > 0
+        ? seatColors
+        : [hostColor, ...SLOT_COLORS.filter((c) => c !== hostColor)].slice(0, playerCount);
+    if (resolvedSeatColors.length !== playerCount) {
+      throw new BadRequestException({
+        code: 'MATCH_SEAT_COLORS_LENGTH',
+        message: 'seatColors must have exactly playerCount entries',
+      });
+    }
+    for (const c of resolvedSeatColors) {
+      if (!colorSlot.has(c)) {
+        throw new BadRequestException(`Invalid seat color: ${c}`);
+      }
+    }
+    // The palette cannot produce a duplicate, but the route can be called directly,
+    // and two seats on one colour would collide on the same hash slot.
+    if (new Set(resolvedSeatColors).size !== resolvedSeatColors.length) {
+      throw new BadRequestException({
+        code: 'MATCH_DUPLICATE_COLOR',
+        message: 'Each seat must have its own color',
+      });
+    }
+    // The engine builds its seats from this list, so a host colour missing from it
+    // would seat the host nowhere.
+    if (!isPvP && !resolvedSeatColors.includes(hostColor)) {
+      throw new BadRequestException({
+        code: 'MATCH_INVALID_COLOR',
+        message: 'seatColors must include the host color',
+      });
+    }
+    return { hostColor, hostSlot, colorSlot, resolvedSeatColors };
+  }
+
+  // Write the bot seats into the room hash: the colour's own slot, the `bot-` id,
+  // the isBot flag, the rolled personality and the display label. A bot may hold
+  // any corner, blue included: the host no longer owns it by construction. What a
+  // bot may not do is share one.
+  private assignBots(
+    updates: Record<string, string>,
+    colorSlot: Map<string, number>,
+    hostColor: string,
+    botCount: number,
+    botColors?: string[],
+    botNames?: string[],
+  ): void {
+    const assignedBotColors =
+      Array.isArray(botColors) && botColors.length > 0
+        ? botColors
+        : SLOT_COLORS.slice(1, 1 + botCount);
+    if (assignedBotColors.length !== botCount) {
+      throw new BadRequestException({
+        code: 'MATCH_BOT_COLORS',
+        message: 'botColors must match botCount',
+      });
+    }
+    for (const [index, color] of assignedBotColors.entries()) {
+      const slot = colorSlot.get(color);
+      if (!slot) {
+        throw new BadRequestException(`Invalid bot color: ${color}`);
+      }
+      if (color === hostColor || assignedBotColors.indexOf(color) !== index) {
+        throw new BadRequestException({
+          code: 'MATCH_DUPLICATE_COLOR',
+          message: 'Each seat must have its own color',
+        });
+      }
+      updates[`player${slot}_id`] = BOT_PREFIX + color;
+      updates[`player${slot}_color`] = color;
+      // The seat says what it is. The `bot-` id stays the seat's identity (a bot
+      // has no User row, so nothing reads it back through the database), but
+      // every reader of a *seat* answers from this flag: the engine's join path,
+      // the bot scheduler, the rejoin path and the post-game report. Nothing
+      // tests the id's shape, so a room without the flag seats no bot.
+      updates[`player${slot}_isBot`] = 'true';
+      // The seat's personality: four numbers rolled once here, on the same hset
+      // as the seat itself, so a room never exists with a bot and no profile.
+      // The engine copies them onto the seat at PvE auto-start and reads them
+      // verbatim for its pricing and its clash pace, which is why nothing is
+      // recomputed in play and no client ever sees them.
+      Object.assign(updates, botProfileHashFields(slot));
+      // Display label only: the bot's identity stays `bot-<color>`. `botNames`
+      // is index-aligned with `botColors`, so it carries the name the lobby
+      // assigned each seat. A blank or missing name leaves the key out.
+      const botName = botLabel(color, botNames?.[index]);
+      if (botName) updates[`player${slot}_displayName`] = botName;
+    }
+  }
+
+  // The room hash and its lobby publish travel together: a new room is a lobby
+  // change; best effort, the broadcaster's tick repairs a missed publish.
+  private async writeRoomAndPublish(
+    gameId: string,
+    updates: Record<string, string>,
+  ): Promise<void> {
+    await this.redis.hset(`match:${gameId}`, updates);
+    await this.redis.expire(`match:${gameId}`, GAME_STATE_TTL_S);
+    await publishRoomsChanged(this.redis);
+  }
+
+  // A guest gets the opaque token minted for it: no JWT, no account lookups
+  // (a `guest-` id has no user row), and the engine resolves it from the
+  // registry in Redis instead of verifying a signature.
+  private async mintToken(
+    userId: string,
+    gameId: string,
+    mode: 'pvp' | 'pve' | 'hotseat',
+    hostColor: string,
+    opts: { guestToken?: string; guestIpHash?: string },
+  ): Promise<string> {
+    if (opts.guestToken) return opts.guestToken;
+    const username = await this.resolveUsername(userId);
+    const displayName = await this.resolveDisplayName(userId);
+    return signEngineToken(this.jwt, {
+      gameId,
+      playerId: userId,
+      username: username ?? undefined,
+      displayName,
+      role: 'player1',
+      mode,
+      color: hostColor,
+    });
   }
 
   // The caller's own PvP lobby room, if they still have one: seated, hash still
@@ -376,10 +476,6 @@ export class MatchCreatorService {
       userId,
     );
     const color = data[`player${slotIndex + 1}_color`] || SLOT_COLORS[slotIndex];
-    // Reclaiming the seat clears the reservation flag a "returned to lobby" leave
-    // set, so the room counts this player again.
-    await this.redis.hdel(`match:${gameId}`, `player${slotIndex + 1}_left`);
-
     const mode = (data.gameType || 'PVP').toLowerCase();
     const username = await this.resolveUsername(userId);
     const displayName = await this.resolveDisplayName(userId);
@@ -407,8 +503,9 @@ export class MatchCreatorService {
     };
   }
 
-  // Create a PvP room and return its invite code (alias for createMatch).
-  async createInvite(userId: string, rules?: Partial<RoomRules>) {
+  // Create a PvP room and return its invite code (alias for createMatch). The room
+  // browser asks the host for a corner first: the other three stay free for joiners.
+  async createInvite(userId: string, rules: Partial<RoomRules> | undefined, hostColor?: string) {
     // The three `undefined`s are botColors/botNames/seatColors: a PvP room has no
     // bots and takes the dense default seat order.
     const result = await this.createMatch(
@@ -419,13 +516,15 @@ export class MatchCreatorService {
       undefined,
       undefined,
       undefined,
+      hostColor,
       rules,
     );
     return result;
   }
 
-  // Create a PvE match with the specified number of bot opponents.
-  async playBot(userId: string, playerCount: number = 2) {
+  // Create a PvE match with the specified number of bot opponents. The caller
+  // supplies the host's corner; bot colours are dealt below it.
+  async playBot(userId: string, playerCount: number, hostColor?: string) {
     if (playerCount !== 2 && playerCount !== 4) {
       throw new BadRequestException({
         code: 'MATCH_PLAYER_COUNT_2_4',
@@ -433,7 +532,16 @@ export class MatchCreatorService {
       });
     }
     const botCount = playerCount - 1;
-    return this.createMatch(userId, 'pve', playerCount, botCount);
+    return this.createMatch(
+      userId,
+      'pve',
+      playerCount,
+      botCount,
+      undefined,
+      undefined,
+      undefined,
+      hostColor,
+    );
   }
 
   // The guest door: an anonymous, ephemeral PvE room. Not createMatch(): mode is
@@ -452,11 +560,12 @@ export class MatchCreatorService {
 
     let result: MatchRoomHandoff;
     try {
-      // Seat order: the human's fixed blue plus the bot colours in setup order, so
-      // a sparse layout is dealt as-is. The client never chooses the human's colour;
-      // a botColors/botCount mismatch stays undefined for createMatchLocked to report.
+      // Seat order: the guest's picked corner plus the bot colours in setup order, so
+      // a sparse layout is dealt as-is. A botColors/botCount mismatch stays undefined
+      // for createMatchLocked to report.
+      const hostColor = dto.hostColor;
       const seatColors =
-        dto.botColors?.length === botCount ? ['blue', ...dto.botColors] : undefined;
+        dto.botColors?.length === botCount ? [hostColor, ...dto.botColors] : undefined;
       result = await this.createMatchLocked(
         guestId,
         'pve',
@@ -465,6 +574,7 @@ export class MatchCreatorService {
         dto.botColors,
         dto.botNames,
         seatColors,
+        hostColor,
         normalizeRoomRules(dto),
         { guestToken: token, guestIpHash: guestIpHash(ip) },
       );
@@ -490,7 +600,8 @@ export class MatchCreatorService {
     return { ...result, isGuest: true };
   }
 
-  // Join a PvP room by its 6-character invite code.
+  // Join a PvP room by its 6-character invite code. The claimed `color` rides the
+  // joiner closure below, because the seat is written by MatchPlayerService.
   async joinByInvite(
     inviteCode: string,
     userId: string,
@@ -503,7 +614,9 @@ export class MatchCreatorService {
       for (const key of keys) {
         const data = await this.redis.hgetall(key);
         if (data.inviteCode === inviteCode && data.status === 'WAITING') {
-          if (data.player1_id === userId) {
+          // The host is its own field: their seat is their colour's slot, which is
+          // not always slot 1.
+          if (data.hostId === userId) {
             throw new BadRequestException({
               code: 'MATCH_OWN_INVITE',
               message: 'You cannot join your own invite',
@@ -519,8 +632,10 @@ export class MatchCreatorService {
     });
   }
 
+  // The caller's account name for an engine token. A lookup, not a bot test: these
+  // run for the authenticated seat owner (or a friend joining by id), never for a
+  // seat read back out of the hash, so a bot id cannot arrive here.
   private async resolveUsername(userId: string): Promise<string | null> {
-    if (isBotUserId(userId)) return null;
     const user = await this.prisma.db.user.findUnique({
       where: { id: userId },
       select: { username: true },
@@ -529,7 +644,6 @@ export class MatchCreatorService {
   }
 
   private async resolveDisplayName(userId: string): Promise<string | undefined> {
-    if (isBotUserId(userId)) return undefined;
     const user = await this.prisma.db.user.findUnique({
       where: { id: userId },
       select: { displayName: true },

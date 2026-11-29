@@ -9,7 +9,6 @@ import { navigate } from '../router';
 import { useApp } from '../store';
 import { passwordMeetsPolicy } from '../validatePassword';
 import { isValidEmail } from '../validateEmail';
-import '../styles/retrowave.css';
 import {
   RETRO_AUTH_BTN,
   RETRO_AUTH_BTN_OUTLINE,
@@ -23,6 +22,7 @@ import {
   RETRO_AUTH_SUBTITLE,
   RETRO_AUTH_TITLE,
 } from '../styles/tw';
+import { retroAudio } from '../utils/audio';
 
 // Errors are held as locale keys, not translated strings: switching language
 // then re-renders a live message instead of leaving the previous language on
@@ -92,18 +92,19 @@ export function Signup() {
             {t('auth.checkInboxTitle')}
           </div>
           <div className={RETRO_AUTH_MUTED} style={{ lineHeight: 1.5, fontSize: '14px' }}>
-            {t('auth.verificationSentPrefix')} <b style={{ color: '#00f0ff' }}>{email}</b>.{' '}
+            {t('auth.verificationSentPrefix')} <b className="text-(--accent-cyan)">{email}</b>.{' '}
             {t('auth.verificationSentSuffix')}
           </div>
           {assigned && (
             <div className={RETRO_AUTH_MUTED} style={{ lineHeight: 1.5, fontSize: '14px' }}>
-              {t('auth.assignedUsernamePrefix')} <b style={{ color: '#00f0ff' }}>{assigned}</b>
+              {t('auth.assignedUsernamePrefix')} <b className="text-(--accent-cyan)">{assigned}</b>
             </div>
           )}
           <div className={RETRO_AUTH_MUTED} style={{ fontSize: '13px' }}>
             {t('auth.doneVerifying')}{' '}
             <a
               onClick={() => {
+                retroAudio.playUiBeep(640, 0.05);
                 navigate('/login');
               }}
               className={RETRO_AUTH_LINK}
@@ -120,6 +121,7 @@ export function Signup() {
     <RetroAuthLayout tag={t('auth.signupTag')}>
       <form
         onSubmit={(e) => {
+          retroAudio.playUiBeep(880, 0.05);
           void onSubmit(e);
         }}
         style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}
@@ -225,7 +227,7 @@ export function Signup() {
           <NeonCheck
             offsetTop
             checked={agreed}
-            className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#00f0ff]"
+            className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--accent-cyan)"
           />
           {t('auth.agreePrefix')}
           <button
@@ -235,6 +237,7 @@ export function Signup() {
             onClick={(e) => {
               // The label wraps this button, so stop the click toggling the box.
               e.stopPropagation();
+              retroAudio.playUiBeep(640, 0.05);
               setLegalOpen(true);
             }}
           >
@@ -263,6 +266,7 @@ export function Signup() {
               key={p.name}
               type="button"
               onClick={() => {
+                retroAudio.playUiBeep(640, 0.05);
                 window.location.href = p.path;
               }}
               className={RETRO_AUTH_BTN_OUTLINE}
@@ -281,6 +285,7 @@ export function Signup() {
           {t('auth.alreadyHaveSeat')}{' '}
           <a
             onClick={() => {
+              retroAudio.playUiBeep(640, 0.05);
               navigate('/login');
             }}
             className={RETRO_AUTH_LINK}

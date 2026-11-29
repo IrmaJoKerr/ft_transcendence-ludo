@@ -27,7 +27,6 @@ export const AUTH_THROTTLE = {
   resendEmailChange: { default: { limit: 5, ttl: HOUR } },
   changePassword: { default: { limit: 5, ttl: HOUR } },
   deleteAccount: { default: { limit: 5, ttl: HOUR } },
-  setTwoFactor: { default: { limit: 10, ttl: HOUR } },
 } satisfies RouteLimits;
 
 // friends.controller.ts : requests, blocks and game invitations.
@@ -54,23 +53,21 @@ export const MATCH_THROTTLE = {
   // The budgets that price churn are the GuestLimitService counters, not this.
   guest: { default: { limit: 20, ttl: MINUTE } },
   ready: { default: { limit: 60, ttl: MINUTE } },
-  inviteFriend: { default: { limit: 20, ttl: MINUTE } },
   rejoin: { default: { limit: 60, ttl: MINUTE } },
+  // The result read a client makes when it can no longer join: a mount, a refused
+  // join and a failed reconnect, so a handful per page visit.
+  result: { default: { limit: 60, ttl: MINUTE } },
+
   exit: { default: { limit: 30, ttl: MINUTE } },
   abort: { default: { limit: 30, ttl: MINUTE } },
 } satisfies RouteLimits;
 
-// notification.controller.ts : the SSE stream plus the bell's write routes.
+// notification.controller.ts : the bell's three write routes (the stream and the
+// unread read moved to the session socket in Phase 4).
 export const NOTIFICATION_THROTTLE = {
-  stream: { default: { limit: 60, ttl: MINUTE } },
   markRead: { default: { limit: 120, ttl: MINUTE } },
+  // The batch read and ACK ALL share one bucket: both are one-shot clears.
   markAllRead: { default: { limit: 30, ttl: MINUTE } },
-} satisfies RouteLimits;
-
-// presence.controller.ts : the 20 s heartbeat, with headroom for several tabs.
-export const PRESENCE_THROTTLE = {
-  heartbeat: { default: { limit: 60, ttl: MINUTE } },
-  clear: { default: { limit: 10, ttl: MINUTE } },
 } satisfies RouteLimits;
 
 // user.controller.ts : avatar writes are the heaviest mutating requests.

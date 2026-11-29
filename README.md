@@ -1,37 +1,72 @@
+# ft_transcendence
+
 _This project has been created as part of the 42 curriculum by bleow, liyu-her, hang, jow._
 
-# ft_transcendence
+## Table of Contents
+
+- [Description](#description)
+  - [Key features](#key-features)
+- [Instructions](#instructions)
+  - [Prerequisites](#prerequisites)
+  - [Running](#running)
+  - [Development mode (hot reload)](#development-mode-hot-reload)
+  - [Commands](#commands)
+  - [Access](#access)
+  - [Security](#security)
+  - [Configuration (.env)](#configuration-env)
+- [Team Information](#team-information)
+- [Project Management](#project-management)
+- [Technical Stack](#technical-stack)
+  - [Frontend](#frontend)
+  - [Backend](#backend)
+  - [Data](#data)
+  - [Justification for major technical choices](#justification-for-major-technical-choices)
+- [Database Schema](#database-schema)
+- [Modules](#modules)
+  - [Major modules](#major-modules)
+  - [Minor modules](#minor-modules)
+  - [Points calculation](#points-calculation)
+- [Individual Contributions](#individual-contributions)
+- [Resources](#resources)
+  - [Documentation](#documentation)
+  - [Linting and Formatting](#linting-and-formatting)
+  - [Testing](#testing)
+  - [Assorted References](#assorted-references)
+  - [Use of AI](#use-of-ai)
+- [Known Limitations](#known-limitations)
+- [License](#license)
+- [File structure](#file-structure)
 
 ## Description
 
 A browser-based multiplayer Ludo platform. Players register or sign in through an external
 provider, join a lobby, and play server-authoritative matches against remote opponents, a
-local hotseat partner, or an AI. A guest can also drop straight into a PvE game from the
+local hotseat partner, or an AI. A guest can also drop straight into a player-versus-environment (PvE) game from the
 login screen with no account, in which case the game runs on the server but the result is
 not saved. Results for signed-in players feed a persistent profile, a leaderboard, and an
 achievement system, and the whole interface is available in multiple languages.
 
 ### Key features
 
-- **Server-authoritative Ludo** — dice rolls, turn order, captures, safe squares and home
+- **Server-authoritative Ludo**: dice rolls, turn order, captures, safe squares and home
   entry are all resolved on the server; the client renders, it does not decide
-- **Match formats** — Hotseat mode, vs Bot/AI (PVE) mode, vs Multiplayer (PVP) mode
-- **Guest play** — a "Play as guest" button on the login screen opens a stripped PvE setup
+- **Match formats**: Hotseat mode, vs Bot/AI (PvE) mode, vs Multiplayer (player-versus-player, PvP) mode
+- **Guest play**: a "Play as guest" button on the login screen opens a stripped PvE setup
   (bots and room rules, nothing else) and a server-hosted room with no account, no session
   and no saved result
-- **Clash mode (QTE)** — with the rule on, an attack is not decided on the board: the
+- **Clash mode (quick-time event, QTE)**: with the rule on, an attack is not decided on the board: the
   defender and the attacker race to mash a key, and the loser goes to prison (even the
   attacker). Played with a keyboard or, on a tablet, by tapping the circle holding your
-  key — same server timeline either way, and landscape only on touch
-- **Room rules** — the host sets the three rules per room: clash mode, no safe zones
+  key: same server timeline either way, and landscape only on touch
+- **Room rules**: the host sets the three rules per room: clash mode, no safe zones
   (hardcore) and free exit (any roll leaves prison). A standard room is clash off, free
   exit off, safe zones on
-- **Real-time play** — WebSocket transport with live board updates, presence, and reconnect
-- **User management** — profiles, avatars, friends, live online status
-- **Authentication** — local accounts, OAuth 2.0 sign-in (Google, GitHub, 42), email verification, and two-factor authentication (email code)
-- **Progression** — match history, statistics, leaderboard, and achievements
-- **Multilingual UI** — English, Malay, and French, including error messages and notices that are translated into the selected language
-- **Retro arcade shell** — synthwave CRT styling and Web-Audio UI sounds, an in-app
+- **Real-time play**: WebSocket transport with live board updates, presence, and reconnect
+- **User management**: profiles, avatars, friends, live online status
+- **Authentication**: local accounts, OAuth 2.0 sign-in (Google, GitHub, 42), email verification, and two-factor authentication (2FA, email code)
+- **Progression**: match history, statistics, leaderboard, and achievements
+- **Multilingual user interface (UI)**: English, Malay, and French, including error messages and notices that are translated into the selected language
+- **Retro arcade shell**: synthwave cathode-ray tube (CRT) styling and Web-Audio UI sounds, an in-app
   notification log, and keyboard or touch play with tablet landscape guidance
 
 ## Instructions
@@ -52,7 +87,7 @@ cd ft_transcendence-ludo
 make
 ```
 
-`make` builds the images and starts the stack (the `make env` step it runs first validates the `.env` values). Then open https://localhost:8443 in your browser — accept the self-signed certificate warning on first visit.
+`make` builds the images and starts the stack (the `make env` step it runs first validates the `.env` values). Then open https://localhost:8443 in your browser: accept the self-signed certificate warning on first visit.
 
 ### Development mode (hot reload)
 
@@ -70,7 +105,7 @@ make dev
 | `make` or `make all`              | Build images and start the stack                         |
 | `make build`                      | Build images only (runs `make env` first)                |
 | `make start`                      | Start the stack (detached)                               |
-| `make dev`                        | Vite HMR dev + prod SPA (`compose watch`). ⚠️ Running `make dev` will stop any running prod containers. |
+| `make dev`                        | Vite hot-module replacement (HMR) dev + production single-page application (SPA) (`compose watch`). ⚠️ Running `make dev` will stop any running prod containers. |
 | `make stop` / `make down`         | Stop services / remove containers                        |
 | `make logs`                       | Tail service logs                                        |
 | `make clean` / `make prune`       | Remove all Docker data / `docker system prune`           |
@@ -79,30 +114,30 @@ make dev
 | `make tunnel` / `make tunnel-url` | Start the ngrok tunnel / print its public URL            |
 | `make dev-tunnel`                 | Open `make dev` + `make tunnel` in two tabs (macOS only) |
 | `make stop-tunnel`                | Kill ngrok and stop the dev containers                   |
-| `make lan`                        | LAN mode: start the stack and print your LAN URL         |
+| `make lan`                        | local area network (LAN) mode: start the stack and print your LAN URL         |
 | `make tunnel_up`                  | One-shot: build + start + open the tunnel                |
 
 ### Access
 
 | URL                       | What it is                                                      | Profile | Exposure                                                                                                                    |
 | ------------------------- | --------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `https://localhost:8443`  | The app (via nginx)                                             | default | Public entry — TLS 1.2/1.3, security headers/CSP, nginx rate limits, proxies to JWT-guarded backend & token-verified engine |
-| `http://localhost:8080`   | Vite dev server with hot reload                                 | dev     | Dev only — no TLS; keep off untrusted/shared hosts                                                                          |
+| `https://localhost:8443`  | The app (via nginx)                                             | default | Public entry: TLS 1.2/1.3, security headers/CSP, nginx rate limits, proxies to JWT-guarded backend & token-verified engine |
+| `http://localhost:8080`   | Vite dev server with hot reload                                 | dev     | Dev only: no TLS; keep off untrusted/shared hosts                                                                          |
 | `http://localhost:3000`   | Backend API (direct, host-only)                                 | default | Loopback-only publish; JWT/2FA/bcrypt, throttling, no CORS headers (same-origin via nginx only)                             |
-| `http://localhost:5555`   | Prisma Studio (database browser)                                | default | Loopback-only publish; no app-level auth — interactive host use only                                                        |
+| `http://localhost:5555`   | Prisma Studio (database browser)                                | default | Loopback-only publish; no app-level auth: interactive host use only                                                        |
 | `wss://<host>/socket.io/` | Game engine connection (same-origin through nginx / Vite proxy) | default | Same-origin `wss` only; engine verifies the Socket.IO handshake JWT before joining rooms                                    |
 | `https://derived-sassy-amniotic.ngrok-free.dev` | Ngrok tunnel (online multiplayer) | tunnel | Public entry exposed via ngrok → the dedicated loopback `:444` listener (host `127.0.0.1:8444`), which resolves the real client IP from `X-Forwarded-For`; same TLS/security/routing as `localhost:8443`. Fixed URL provided by ngrok |
 
 ### Security
 
 What the app implements to protect itself, and which threat each measure addresses, is
-documented in [`docs/security_measures.md`](docs/security_measures.md).
+documented in [`docs/Security_measures.md`](docs/Security_measures.md).
 
 ### Configuration (.env)
 
-All config lives in the root `.env` (`KEY=VALUE` per line), loaded into containers via compose's `env_file:`. It is gitignored and shared between the team only (via Discord) — `.env.example` is a template we used. `make` validates it and **fails early** if `.env` is missing or any required field is empty. OAuth credentials are added manually from the provider consoles (Google, GitHub, 42).
+All config lives in the root `.env` (`KEY=VALUE` per line), loaded into containers via compose's `env_file:`. It is gitignored and shared between the team only (via Discord): `.env.example` is a template we used. `make` validates it and **fails early** if `.env` is missing or any required field is empty. OAuth credentials are added manually from the provider consoles (Google, GitHub, 42).
 
-`make env` runs before every `make build` / `make all` and requires every key in `.env.example` to be non-empty, with one exception: `LAN_IP` (written automatically with this machine's current address). `SMTP_CREDENTIALS` is required too — the backend only logs verification emails when it is absent, but an empty value means the `.env` was copied incompletely. The ngrok tunnel keys are part of that check, and the backend also reads `NGROK_FRONTEND_URL` plus the three `NGROK_*_CALLBACK_URL` values at boot, so they cannot be left empty even if no tunnel is ever started.
+`make env` runs before every `make build` / `make all` and requires every key in `.env.example` to be non-empty, with one exception: `LAN_IP` (written automatically with this machine's current address). `SMTP_CREDENTIALS` is required too: the backend only logs verification emails when it is absent, but an empty value means the `.env` was copied incompletely. The ngrok tunnel keys are part of that check, and the backend also reads `NGROK_FRONTEND_URL` plus the three `NGROK_*_CALLBACK_URL` values at boot, so they cannot be left empty even if no tunnel is ever started.
 
 Two keys name host ports the stack publishes:
 
@@ -117,15 +152,15 @@ Both publishes are hardcoded in `compose.yaml` and belong to no compose profile,
 
 | Login      | Role(s)                                   | Responsibilities                                                                                                                                                                                 |
 | ---------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `liyu-her` | Product Owner, Project Manager, Developer | Planning sessions, progress and deadline tracking, risk and blocker management, backlog and feature priorities, validating completed work, stakeholder communication — plus feature development. |
-| `bleow`    | Tech Lead, Developer                      | Technical architecture, product vision, documentation, stack decisions, code quality and review of critical changes — plus feature development                                                   |
+| `liyu-her` |  Developer | Planning sessions, progress and deadline tracking, risk and blocker management, backlog and feature priorities, validating completed work, stakeholder communication: plus feature development. |
+| `bleow`    | Product Owner, Project Manager, Tech Lead, Developer                      | Technical architecture, product vision, documentation, stack decisions, code quality and review of critical changes: plus feature development                                                   |
 | `hang`     | Developer                                 | Feature implementation, code review, testing, documentation                                                                                                                                      |
-| `jow`      | Project Manager, Developer                | Planning sessions, progress and deadline tracking, risk and blocker management — plus feature development                                                                                        |
+| `jow`      | Project Manager, Developer                | Planning sessions, progress and deadline tracking, risk and blocker management: plus feature development                                                                                        |
 
 ## Project Management
 
-- **Tools** — Discord and Lark for coordination and task tracking
-- **Communication** — Discord for day-to-day, plus in-person working sessions on campus
+- **Tools**: Discord and Lark for coordination and task tracking
+- **Communication**: Discord for day-to-day, plus in-person working sessions on campus
 
 ## Technical Stack
 
@@ -154,8 +189,8 @@ Both publishes are hardcoded in `compose.yaml` and belong to no compose profile,
 
 | Technology | Purpose                                                                  |
 | ---------- | ------------------------------------------------------------------------ |
-| PostgreSQL | Durable data — users, friendships, match history, achievements           |
-| Redis      | Live game state — board, dice, turn pointer, matchmaking queue, presence |
+| PostgreSQL | Durable data: users, friendships, match history, achievements           |
+| Redis      | Live game state: board, dice, turn pointer, matchmaking queue, presence |
 
 ### Justification for major technical choices
 
@@ -163,13 +198,7 @@ Both publishes are hardcoded in `compose.yaml` and belong to no compose profile,
 explicitly allowed by the subject (unlike Django or Spring), so the team could move fast
 and defend every choice in review.
 
-**Why Redis alongside it.** A running match is high-frequency, short-lived state — board
-position, current dice value, whose turn it is, who is queued for matchmaking. Writing that
-to Postgres on every move would put transactional write load on the database for data that
-becomes worthless the moment the game ends. Redis holds it in memory; only the durable
-outcome — result, opponents, duration, rating delta — is written to Postgres. Redis Pub/Sub
-also carries the engine's broadcasts and the notifications between processes, so a socket held
-by one process still reaches the clients served elsewhere.
+**Why Redis alongside it.** A running match is high-frequency, short-lived state: board position, current dice value, whose turn it is, who is queued for matchmaking. Writing that to Postgres on every move would put transactional write load on the database for data that becomes worthless when the game ends. Redis holds it in memory; only the durable outcome (result, opponents, duration and rating delta) is written to Postgres. Redis Pub/Sub also carries the engine's broadcasts and the notifications between processes, so a socket held by one process still reaches clients served elsewhere.
 
 **Why a server-authoritative game loop.** The client never decides a dice value or validates
 a move. Every action is a request the server accepts or rejects against its own copy of the
@@ -178,22 +207,12 @@ board, so there is reduced chance of hacking or cheating.
 **Why Socket.IO over plain WebSockets.** It provides automatic reconnection, rooms, and
 broadcasting out of the box, which the live board, presence, and reconnect flows build on.
 
-**Why SSE and client-to-server heartbeats.** The notification system uses Server-Sent
-Events (SSE) instead of WebSockets. The reason is one behaviour of ngrok: it closes a
-tunnel that carries no traffic for a short time. A WebSocket that stays open for a long
-time would be closed with no error message, and the client would stop receiving
-notifications. An SSE connection is a normal HTTP response that stays open, and the
-client sends a small heartbeat request to the server at a fixed interval, so the tunnel
-always carries traffic. This keeps the connection open and still lets the server push
-messages to the client as they happen. The heartbeat also tells the server that the client
-is still there; if the heartbeat stops, the client reconnects before the user notices that
-notifications are missing.
+**Why one WebSocket and no heartbeats.** Every server push rides the session socket: presence, the lobby and rejoin banner, friend lists and notifications. Socket.IO's own ping and pong keep the connection alive in both directions, so no screen sends a heartbeat request and no HTTP response stays open. That ping also keeps an ngrok tunnel open, because ngrok closes a tunnel that carries no traffic. The socket reconnects itself and the unread list is re-sent on every connect. The bell is not a table: it is a 14-day, 150-entry Redis structure, read once and then deleted.
 
 **Why Passport + JWT in httpOnly cookies + bcrypt.** Passport handles OAuth 2.0 callbacks
-for Google, GitHub, and 42 — a well-known library, no custom flow. Sessions use a
+for Google, GitHub, and 42: a well-known library, no custom flow. Sessions use a
 short-lived JWT (15 minutes) in an httpOnly cookie, so page scripts cannot read it and XSS
-cannot steal it. Refresh tokens (7 days) are stored hashed in Redis and rotated on every use
-— a leaked token stops working once reused, and can be revoked on logout. Passwords are
+cannot steal it. Refresh tokens (7 days) are stored hashed in Redis and rotated on every use. A leaked token stops working once reused, and can be revoked on logout. Passwords are
 hashed with bcrypt, so a database leak does not expose usable credentials.
 
 **Why Prisma.** Prisma keeps the database schema in one place and generates a type-safe
@@ -211,10 +230,10 @@ schema is applied with `prisma db push` on every boot, so a fresh database is bu
 
 | #   | Module                             | Owner      | How it was implemented                                                                                                                      |
 | --- | ---------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Framework for frontend and backend | `liyu-her` | React on the client, NestJS on the server — framework routing, state and dependency injection rather than developing functions from scratch |
+| 1   | Framework for frontend and backend | `liyu-her` | React on the client, NestJS on the server: framework routing, state and dependency injection rather than developing functions from scratch |
 | 2   | Real-time features                 | `bleow`    | Socket.IO gateway with a Redis Pub/Sub bridge for cross-process broadcast; live board updates, presence, and reconnect                      |
 | 3   | Standard user management           | `hang`     | Profiles, avatar upload, friend requests, live online status                                                                                |
-| 4   | AI opponent                        | `bleow`    | Heuristic move selection — no external model, no black-box library                                                                          |
+| 4   | AI opponent                        | `bleow`    | Heuristic move selection: no external model, no black-box library                                                                          |
 | 5   | Web-based game                     | `bleow`    | Server-authoritative Ludo: dice RNG, turn order, captures, safe squares and exact-count home entry all resolved server-side                 |
 | 6   | Remote players                     | `liyu-her` | Two players on separate machines over the network, with reconnect inside a grace window                                                     |
 | 7   | Multiplayer, more than two players | `bleow`    | Four concurrent seats with server-enforced turn order and seat identity derived from the session                                            |
@@ -223,13 +242,13 @@ schema is applied with `prisma db push` on every boot, so a fresh database is bu
 
 | #   | Module                            | Owner      | How it was implemented                                                 |
 | --- | --------------------------------- | ---------- | ---------------------------------------------------------------------- |
-| 1   | ORM                               | `jow`      | Prisma — schema, relations and a generated type-safe client             |
+| 1   | ORM                               | `jow`      | Prisma: schema, relations and a generated type-safe client             |
 | 2   | Multiple languages                | `liyu-her` | Session-based language switching across English, Malay and French      |
 | 3   | Game statistics and match history | `bleow`    | Wins, losses, rating and leaderboard, reconciled against match records |
 | 4   | Remote authentication             | `jow`      | OAuth 2.0 sign-in via Google, GitHub, and 42 Intra                     |
 | 5   | Two-factor authentication         | `jow`      | Email code verification                                                |
 | 6   | Gamification                      | `bleow`    | Achievements, badges and leaderboards                                  |
-| 7   | User activity analytics           | `liyu-her` | Player insights on the Home page — stats, rank, friends, notifications |
+| 7   | User activity analytics           | `liyu-her` | Player insights on the Home page: stats, rank, friends, notifications |
 | 8   | Notification system               | `hang`     | Notifications on create, update and delete actions                     |
 | 9   | Custom minor module               | `jow`      | Ngrok tunneling for exposing the local stack for remote testing        |
 
@@ -246,11 +265,11 @@ schema is applied with `prisma db push` on every boot, so a fresh database is bu
 ### `liyu-her`
 
 - **Built:** Frontend/backend framework setup (React + NestJS); remote players module (cross-machine play with reconnect); multiple languages module (session-based language switching across English, Malay and French); frontend design and the revamp to frontend v2; user activity analytics (player insights on the Home page);
-- **Challenges:** As team lead, the main challenge was team management — balancing everyone's workload and morale while making sure each member could still learn from the project rather than just clearing tickets. Extracting all user-facing text and data out of the frontend so it could be translated, without breaking the pages being redesigned at the same time
+- **Challenges:** As team lead, the main challenge was team management: balancing everyone's workload and morale while making sure each member could still learn from the project rather than only clearing tickets. Extracting all user-facing text and data out of the frontend so it could be translated, without breaking the pages being redesigned at the same time
 
 ### `bleow`
 
-- **Built:** Real-time features (Socket.IO gateway with a Redis Pub/Sub bridge for cross-process broadcast, live board updates, presence, reconnect); AI opponent (heuristic move selection, no external model); web-based game (server-authoritative Ludo — dice RNG, turn order, captures, safe squares, exact-count home entry); game statistics and match history (wins/losses, rating, leaderboard); gamification (achievements, badges, leaderboards); multiplayer module (four-seat, server-enforced turn order);
+- **Built:** Real-time features (Socket.IO gateway with a Redis Pub/Sub bridge for cross-process broadcast, live board updates, presence, reconnect); AI opponent (heuristic move selection, no external model); web-based game (server-authoritative Ludo: dice RNG, turn order, captures, safe squares, exact-count home entry); game statistics and match history (wins/losses, rating, leaderboard); gamification (achievements, badges, leaderboards); multiplayer module (four-seat, server-enforced turn order);
 - **Challenges:** Debugging and smoothly integrating backend with frontend. Learning new web development languages in a short period of time since no prior background (Typescript and basic CSS). Timely and clear communication with team.
 
 ### `hang`
@@ -260,8 +279,8 @@ schema is applied with `prisma db push` on every boot, so a fresh database is bu
 
 ### `jow`
 
-- **Built:** ORM setup (Prisma — schema, relations and a generated type-safe client); remote authentication module (OAuth 2.0 sign-in via Google, GitHub, and 42 Intra); two-factor authentication module (email code verification); Ngrok tunneling for exposing the local stack, including a new auth setup to secure the tunnel.
-- **Challenges:** Day-to-day database management and debugging OAuth provider integrations — tedious but constant work
+- **Built:** ORM setup (Prisma: schema, relations and a generated type-safe client); remote authentication module (OAuth 2.0 sign-in via Google, GitHub, and 42 Intra); two-factor authentication module (email code verification); Ngrok tunneling for exposing the local stack, including a new auth setup to secure the tunnel.
+- **Challenges:** Day-to-day database management and debugging OAuth provider integrations: tedious but constant work
 
 ## Resources
 
@@ -271,129 +290,92 @@ All project documentation lives under `docs/`, grouped by category. Each file is
 
 #### Overview
 
-| Document                                       | Responsibility                                                                                                       |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [docs/architecture.md](docs/architecture.md)   | System topology, services, request paths, data layer, security & threat model, secrets, make targets, file structure |
-| [docs/API-list.md](docs/API-list.md)           | Complete HTTP + WebSocket API reference                                                                              |
-| [docs/avatar-system.md](docs/avatar-system.md) | Avatar storage, Redis metadata, caching and freshness, seat rendering                                                |
-| [docs/guest-mode.md](docs/guest-mode.md)       | Anonymous PvE door: opaque token registry, per-address budgets, settlement, frontend flow                            |
-| [docs/security_measures.md](docs/security_measures.md) | What the app implements to protect itself, layer by layer, and the threat each measure addresses |
+| Document                                               | Responsibility                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| [docs/Architecture.md](docs/Architecture.md)           | System topology, services, request paths, data layer, security & threat model, secrets, make targets, file structure |
+| [docs/API-list.md](docs/API-list.md)                   | Complete HTTP + WebSocket API reference                                                                              |
+| [docs/Constant-list.md](docs/Constant-list.md)         | Every tunable in the app: its value, the file that owns it, and the mirror it must agree with                        |
+| [docs/Avatar-system.md](docs/Avatar-system.md)         | Avatar storage, Redis metadata, caching and freshness, seat rendering                                                |
+| [docs/Guest-mode.md](docs/Guest-mode.md)               | Anonymous PvE door: opaque token registry, per-address budgets, settlement, frontend flow                            |
+| [docs/Security_measures.md](docs/Security_measures.md) | What the app implements to protect itself, layer by layer, and the threat each measure addresses                     |
 
 #### Deployment
 
 | Document                                       | Responsibility                                                                                               |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [docs/deploy/nginx.md](docs/deploy/nginx.md)   | How nginx fronts every mode (local, LAN, tunnel) without the frontend or backend knowing which one is active |
-| [docs/deploy/lan.md](docs/deploy/lan.md)       | LAN mode — reach the app from another device on the same WiFi                                                |
-| [docs/deploy/tunnel.md](docs/deploy/tunnel.md) | Reaching the app from the internet via an ngrok tunnel                                                       |
+| [docs/deploy/Nginx.md](docs/deploy/Nginx.md)   | How nginx fronts every mode (local, LAN, tunnel) without the frontend or backend knowing which one is active |
+| [docs/deploy/Lan.md](docs/deploy/Lan.md)       | LAN mode: reach the app from another device on the same WiFi                                                |
+| [docs/deploy/Tunnel.md](docs/deploy/Tunnel.md) | Reaching the app from the internet via an ngrok tunnel                                                       |
+| [docs/Build-and-runtime-scripts.md](docs/Build-and-runtime-scripts.md) | Makefile, Compose, Dockerfiles, entrypoints and build/run scripts that start the stack                  |
 
 #### Backend (NestJS API)
 
 | Document                                                                                         | Responsibility                                               |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| [docs/backend/backend-app-bootstrap-system.md](docs/backend/backend-app-bootstrap-system.md)     | App bootstrap, module wiring, secrets, health check          |
-| [docs/backend/backend-auth-module.md](docs/backend/backend-auth-module.md)                       | Registration, login, OAuth, 2FA, sessions, password reset    |
-| [docs/backend/backend-user-module.md](docs/backend/backend-user-module.md)                       | Public profiles, game history, avatars                       |
-| [docs/backend/backend-friends-module.md](docs/backend/backend-friends-module.md)                 | Friend requests, accept/decline, block/unblock, game invites |
-| [docs/backend/backend-match-module.md](docs/backend/backend-match-module.md)                     | Matchmaking (PvP/PvE/hotseat) and game lifecycle             |
-| [docs/backend/backend-leaderboard-module.md](docs/backend/backend-leaderboard-module.md)         | Rankings with Redis cache + PostgreSQL fallback              |
-| [docs/backend/backend-achievements-module.md](docs/backend/backend-achievements-module.md)       | 13 achievement badges and their evaluation                   |
-| [docs/backend/backend-player-stats-module.md](docs/backend/backend-player-stats-module.md)       | Per-player lifetime statistics                               |
-| [docs/backend/backend-presence-module.md](docs/backend/backend-presence-module.md)               | Online / in-game / offline presence tracking                 |
-| [docs/backend/backend-notification-module.md](docs/backend/backend-notification-module.md)       | Real-time notifications (SSE + Redis pub/sub)                |
-| [docs/backend/backend-database-schema-system.md](docs/backend/backend-database-schema-system.md) | PostgreSQL schema — models, enums, relationships, indexes    |
-| [docs/backend/backend-seeding-system(Dev).md](<docs/backend/backend-seeding-system(Dev).md>)     | Development/test seed data                                   |
+| [docs/backend/Backend-app-bootstrap-system.md](docs/backend/Backend-app-bootstrap-system.md)     | App bootstrap, module wiring, secrets, health check          |
+| [docs/backend/Backend-auth-module.md](docs/backend/Backend-auth-module.md)                       | Registration, login, OAuth, 2FA, sessions, password reset    |
+| [docs/backend/Backend-user-module.md](docs/backend/Backend-user-module.md)                       | Public profiles, game history, avatars                       |
+| [docs/backend/Backend-friends-module.md](docs/backend/Backend-friends-module.md)                 | Friend requests, accept/decline, block/unblock, game invites |
+| [docs/backend/Backend-match-module.md](docs/backend/Backend-match-module.md)                     | Matchmaking (PvP/PvE/hotseat) and game lifecycle             |
+| [docs/backend/Backend-leaderboard-module.md](docs/backend/Backend-leaderboard-module.md)         | Rankings with Redis cache + PostgreSQL fallback              |
+| [docs/backend/Backend-achievements-module.md](docs/backend/Backend-achievements-module.md)       | 16 achievement badges and their evaluation                   |
+| [docs/backend/Backend-player-stats-module.md](docs/backend/Backend-player-stats-module.md)       | Per-player lifetime statistics                               |
+| [docs/backend/Backend-presence-module.md](docs/backend/Backend-presence-module.md)               | Online / in-game / offline presence tracking                 |
+| [docs/backend/Backend-realtime-system.md](docs/backend/Backend-realtime-system.md)               | Authenticated session socket: presence, rooms, friends, chat, notifications |
+| [docs/backend/Backend-chat-module.md](docs/backend/Backend-chat-module.md)                       | Public lobby chat: Redis transcript, fan-out and block filtering |
+| [docs/backend/Backend-common-system.md](docs/backend/Backend-common-system.md)                   | Shared origin/CSRF gates, Redis lifecycle, throttles, channels and scoring |
+| [docs/backend/Backend-notification-module.md](docs/backend/Backend-notification-module.md)       | Real-time notifications (session socket + Redis pub/sub)     |
+| [docs/backend/Backend-database-schema-system.md](docs/backend/Backend-database-schema-system.md) | PostgreSQL schema: models, enums, relationships, indexes    |
+| [docs/backend/Backend-seeding-system(Dev).md](<docs/backend/Backend-seeding-system(Dev).md>)     | Development/test seed data                                   |
 
 #### Frontend (React SPA)
 
 | Document                                                                                         | Responsibility                                             |
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [docs/frontend/frontend-app-bootstrap-system.md](docs/frontend/frontend-app-bootstrap-system.md) | App bootstrap, route maps, auth guard                      |
-| [docs/frontend/frontend-router-system.md](docs/frontend/frontend-router-system.md)               | Custom client-side router                                  |
-| [docs/frontend/frontend-store-system.md](docs/frontend/frontend-store-system.md)                 | Global state (auth, game setup, settings, real-time match) |
-| [docs/frontend/frontend-auth-pages-module.md](docs/frontend/frontend-auth-pages-module.md)       | Login and signup pages                                     |
-| [docs/frontend/frontend-auth-extras-module.md](docs/frontend/frontend-auth-extras-module.md)     | 2FA, forgot/reset password, verify-email pages             |
-| [docs/frontend/frontend-home-module.md](docs/frontend/frontend-home-module.md)                   | Home page — stats, rank, friends, notifications            |
-| [docs/frontend/frontend-lobby-module.md](docs/frontend/frontend-lobby-module.md)                 | Game lobby — mode/seat setup, match creation               |
-| [docs/frontend/frontend-game-module.md](docs/frontend/frontend-game-module.md)                   | Real-time gameplay page (Socket.IO)                        |
-| [docs/frontend/frontend-results-module.md](docs/frontend/frontend-results-module.md)             | Post-game results card                                     |
-| [docs/frontend/frontend-friends-module.md](docs/frontend/frontend-friends-module.md)             | Friends page — list, requests, blocked, invites            |
-| [docs/frontend/frontend-leaderboard-module.md](docs/frontend/frontend-leaderboard-module.md)     | Leaderboard page                                           |
-| [docs/frontend/frontend-settings-module.md](docs/frontend/frontend-settings-module.md)           | Settings (language, 2FA, game preferences)                 |
-| [docs/frontend/frontend-profile-module.md](docs/frontend/frontend-profile-module.md)             | Profile page — stats, history, friends                     |
-| [docs/frontend/frontend-components-system.md](docs/frontend/frontend-components-system.md)       | Shared UI components                                       |
-| [docs/frontend/frontend-styles-system.md](docs/frontend/frontend-styles-system.md)               | Stylesheets, theme tokens and the cityscape background     |
-| [docs/frontend/frontend-i18n-utilities-system.md](docs/frontend/frontend-i18n-utilities-system.md) | i18n/translations, audio, bot names, legal pages          |
+| [docs/frontend/Frontend-app-bootstrap-system.md](docs/frontend/Frontend-app-bootstrap-system.md) | App bootstrap, route maps, auth guard                      |
+| [docs/frontend/Frontend-router-system.md](docs/frontend/Frontend-router-system.md)               | Custom client-side router                                  |
+| [docs/frontend/Frontend-store-system.md](docs/frontend/Frontend-store-system.md)                 | Global state (auth, game setup, settings, real-time match) |
+| [docs/frontend/Frontend-auth-pages-module.md](docs/frontend/Frontend-auth-pages-module.md)       | Login and signup pages                                     |
+| [docs/frontend/Frontend-auth-extras-module.md](docs/frontend/Frontend-auth-extras-module.md)     | 2FA, forgot/reset password, verify-email pages             |
+| [docs/frontend/Frontend-home-module.md](docs/frontend/Frontend-home-module.md)                   | Home page: stats, rank, friends, notifications            |
+| [docs/frontend/Frontend-lobby-module.md](docs/frontend/Frontend-lobby-module.md)                 | Game lobby: mode/seat setup, match creation               |
+| [docs/frontend/Frontend-game-module.md](docs/frontend/Frontend-game-module.md)                   | Real-time gameplay page (Socket.IO)                        |
+| [docs/frontend/Frontend-results-module.md](docs/frontend/Frontend-results-module.md)             | Post-game results card                                     |
+| [docs/frontend/Frontend-friends-module.md](docs/frontend/Frontend-friends-module.md)             | Friends page: list, requests, blocked, invites            |
+| [docs/frontend/Frontend-leaderboard-module.md](docs/frontend/Frontend-leaderboard-module.md)     | Leaderboard page                                           |
+| [docs/frontend/Frontend-settings-module.md](docs/frontend/Frontend-settings-module.md)           | Settings (language, 2FA, game preferences)                 |
+| [docs/frontend/Frontend-profile-module.md](docs/frontend/Frontend-profile-module.md)             | Profile page: stats, history, friends                     |
+| [docs/frontend/Frontend-components-system.md](docs/frontend/Frontend-components-system.md)       | Shared UI components                                       |
+| [docs/frontend/Frontend-styles-system.md](docs/frontend/Frontend-styles-system.md)               | Stylesheets, theme tokens and the cityscape background     |
+| [docs/frontend/Frontend-i18n-utilities-system.md](docs/frontend/Frontend-i18n-utilities-system.md) | i18n/translations, audio, bot names, legal pages          |
 
 #### Ludo Engine (real-time game engine)
 
 | Document                                                                                       | Responsibility                                     |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| [docs/ludo-engine/ludo-engine-core-system.md](docs/ludo-engine/ludo-engine-core-system.md)     | Game state machine, turn logic, win conditions     |
-| [docs/ludo-engine/ludo-engine-bot-module.md](docs/ludo-engine/ludo-engine-bot-module.md)       | Bot AI decision logic                              |
-| [docs/ludo-engine/ludo-engine-lobby-module.md](docs/ludo-engine/ludo-engine-lobby-module.md)   | Lobby management — colors, ready check, game start |
-| [docs/ludo-engine/ludo-engine-socket-system.md](docs/ludo-engine/ludo-engine-socket-system.md) | Socket.IO connection and event protocol            |
-| [docs/ludo-engine/ludo-engine-redis-system.md](docs/ludo-engine/ludo-engine-redis-system.md)   | Redis persistence + pub/sub                        |
+| [docs/ludo-engine/Ludo-engine-core-system.md](docs/ludo-engine/Ludo-engine-core-system.md)     | Game state machine, turn logic, win conditions     |
+| [docs/ludo-engine/Ludo-engine-clash-module.md](docs/ludo-engine/Ludo-engine-clash-module.md)   | Clash QTE: timeline, presses, chains and bot pacing |
+| [docs/ludo-engine/Ludo-engine-player-handler-module.md](docs/ludo-engine/Ludo-engine-player-handler-module.md) | Turns, ready gate, reconnect windows, departure and quorum |
+| [docs/ludo-engine/Ludo-engine-bot-module.md](docs/ludo-engine/Ludo-engine-bot-module.md)       | Bot AI decision logic                              |
+| [docs/ludo-engine/Ludo-engine-lobby-module.md](docs/ludo-engine/Ludo-engine-lobby-module.md)   | Lobby management: colors, ready check, game start |
+| [docs/ludo-engine/Ludo-engine-socket-system.md](docs/ludo-engine/Ludo-engine-socket-system.md) | Socket.IO connection and event protocol            |
+| [docs/ludo-engine/Ludo-engine-redis-system.md](docs/ludo-engine/Ludo-engine-redis-system.md)   | Redis persistence + pub/sub                        |
 
 ### Linting and Formatting
 
-The codebase uses **ESLint** to check the code and **Prettier** to format it. Both are
-configured to follow common standards. A lint failure is meant to point to a real problem
-in the code, not to a difference in style.
+The frontend uses **oxlint** with `frontend/.oxlintrc.json`. The config enables the React, TypeScript and Oxc plugins, makes `react/rules-of-hooks` an error and `react/only-export-components` a warning. Run it from `frontend/` with `npm run lint`. The backend and engine have no separate linter; their TypeScript build is the check: `npm run build` in `backend/` and in `backend/app/ludo-engine/`.
 
-#### ESLint
+**Prettier 3** formats the code from the root `.prettierrc`, with `prettier-plugin-tailwindcss` for class sorting. The main settings are a 100-character print width, two-space indentation, single quotes, trailing commas and LF line endings.
 
-ESLint 10 with a `typescript-eslint` flat config (`eslint.config.mjs`). It extends
-`eslint:recommended` and `typescript-eslint:recommended`, and then adds a set of strict
-rules. The rules were chosen so that a lint failure points to a real problem in the code
-rather than to a difference in style.
+### Testing
 
-- **Plugins:** `typescript-eslint` (rules that read the TypeScript types) and
-  `eslint-plugin-react-hooks` (`rules-of-hooks` as an error and `exhaustive-deps` as a
-  warning, both applied to the frontend only).
-- **Key rules:**
-  - `eqeqeq: ['error', 'smart']` — requires `===` and `!==`, but allows `x != null`.
-  - `consistent-type-imports` — requires `import type` for imports that are only types.
-  - `no-explicit-any: warn` — reports `any`, but does not fail the build for it.
-  - `no-floating-promises`, `require-await` — report promises that are never awaited.
-  - `no-non-null-assertion`, `no-unnecessary-type-assertion`,
-    `no-redundant-type-constituents`, `no-unnecessary-type-arguments` — report type
-    assertions and type arguments that do nothing.
-  - `prefer-optional-chain`, `no-unnecessary-template-expression` — report an older way
-    of writing something when a shorter way does the same thing.
-  - `prefer-nullish-coalescing`, `no-unnecessary-condition` — report a check for `null`
-    or `undefined` that is written incorrectly, or a condition that can never be true or
-    false. Both rules are enabled for the frontend and the backend, because both use
-    strict TypeScript.
-- **Which rules are enabled where:** the `no-unsafe-*` rules are left out, because they
-  report correct code as well as incorrect code. The rule set is not the same for the
-  frontend and the backend. For example, `no-confusing-void-expression` is disabled for
-  the frontend, because a React event handler normally returns the result of `setState`,
-  and `prefer-nullish-coalescing` is only enabled when `strictNullChecks` is turned on.
-
-#### Prettier
-
-Prettier 3 via `.prettierrc`, with the `prettier-plugin-tailwindcss` plugin for auto-sorting
-Tailwind classes.
-
-| Setting           | Value     | Why                                                                                      |
-| ----------------- | --------- | ---------------------------------------------------------------------------------------- |
-| `semi`            | `true`    | Prevents bugs that a missing semicolon can cause.                                        |
-| `singleQuote`     | `true`    | The usual convention in JavaScript and TypeScript projects.                              |
-| `tabWidth`        | `2`       | Indents with two spaces, which is the common choice in web projects.                     |
-| `useTabs`         | `false`   | Uses spaces, so the indentation looks the same in every editor.                          |
-| `printWidth`      | `100`     | Wraps lines at 100 characters, which stays readable on a wide screen.                    |
-| `trailingComma`   | `all`     | Adds a comma after the last item, so diffs are smaller and reordering items is safer.    |
-| `bracketSpacing`  | `true`    | Adds spaces inside braces, as in `{ foo: bar }`.                                         |
-| `bracketSameLine` | `false`   | Puts the closing bracket of a JSX element on its own line.                               |
-| `arrowParens`     | `always`  | Always puts parentheses around arrow-function parameters, so none are ever left out.     |
-| `endOfLine`       | `lf`      | Uses the same line endings for everyone, so diffs do not show changes that are not real. |
+Automated checks cover the TypeScript builds and focused engine and frontend scripted checks. No end-to-end suite is committed. Manual checks cover the browser flows that depend on a live stack, including login, matchmaking, a full game, reconnect and the guest path.
 
 ### Assorted References
 
-- Ludo rules: [docs/Ludo_Rules.md](docs/Ludo_Rules.md) — the full ruleset the engine enforces (57-step piece journey, star squares, blockades, captures, exact-count home entry)
-- Ludo background: [Wikipedia — Ludo](https://en.wikipedia.org/wiki/Ludo)
-- File signatures: [Wikipedia — List of file signatures](https://en.wikipedia.org/wiki/List_of_file_signatures) — the magic-byte values used to check uploaded avatar images
+- Ludo rules: [docs/Ludo_Rules.md](docs/Ludo_Rules.md): the full ruleset the engine enforces (57-step piece journey, star squares, blockades, captures, exact-count home entry)
+- Ludo background: [Wikipedia: Ludo](https://en.wikipedia.org/wiki/Ludo)
+- File signatures: [Wikipedia: List of file signatures](https://en.wikipedia.org/wiki/List_of_file_signatures): the magic-byte values used for checking uploaded avatar images
 - React: [react.dev](https://react.dev)
 - TypeScript: [typescriptlang.org/docs](https://www.typescriptlang.org/docs/handbook/intro.html)
 - Tailwind CSS: [tailwindcss.com/docs](https://tailwindcss.com/docs/installation/using-vite)
@@ -406,14 +388,14 @@ Tailwind classes.
 
 The team used **Claude** and **ChatGPT** during development, in the following areas:
 
-- **Test planning** — deriving an evaluation test plan from the module list, then structuring
+- **Test planning**: deriving an evaluation test plan from the module list, then structuring
   it into per-module test cases and tracking execution against it.
-- **Debugging** — narrowing down defects.
+- **Debugging**: narrowing down defects.
 - **UI and styling**.
-- **Documentation generation** — drafting, structuring, and refining project documentation, including
+- **Documentation generation**: drafting, structuring, and refining project documentation, including
   the architecture overview, API reference, and the per-module docs under `docs/`.
 
-No AI tool was used to generate a complete module or feature end to end; all generated
+No AI tool generated a complete module or feature end to end; all generated
 material was reviewed and adapted by the team member responsible for that area.
 
 ## Known Limitations
@@ -422,21 +404,19 @@ material was reviewed and adapted by the team member responsible for that area.
 - Ngrok's free tier shows an intermediate page for new visitors similar to the issue with localhost.
 - Clash mode is keyboard-driven on desktop; touch devices use the on-screen tap pad and must be
   held in landscape. Phones and portrait tablets are out of scope.
-- Hotseat matches are demo-and-forget: the result is never posted to the backend, so they add no
+- Hotseat matches are not recorded: the result is never posted to the backend, so they add no
   history, counters, or leaderboard rows.
-- Guest games are demo-and-forget as well — an ephemeral room, a server-issued opaque token and
+- Guest games are not recorded either: an ephemeral room, a server-issued opaque token and
   no account, so nothing is recorded. They are bounded per client address (a mint budget that
   prices aborts, and a three-room concurrency cap) and by a global live-room ceiling, so a shared
   campus or mobile NAT can reach the per-address cap sooner than a single player would.
 - The ludo-engine is a single instance: live rooms and socket fan-out are in-process, so scaling
   out needs a shared adapter.
-- Verification is the green TypeScript builds plus the scripted engine and frontend harnesses;
-  no automated end-to-end suite is committed.
 
 ## License
 
-This project is distributed under the **GPL-3.0** license — see [LICENSE](LICENSE) in the repository root.
+This project is distributed under the **GPL-3.0** license: see [LICENSE](LICENSE) in the repository root.
 
 ## File structure
 
-The full directory and file structure is documented in [docs/architecture.md](docs/architecture.md).
+The full directory and file structure is documented in [docs/Architecture.md](docs/Architecture.md).

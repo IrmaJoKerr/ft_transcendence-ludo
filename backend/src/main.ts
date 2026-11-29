@@ -19,9 +19,6 @@ const VALIDATION_CODES: Record<string, string> = {
   // `email` is the property name in both RegisterDto and UpdateProfileDto, so
   // this one line localizes @IsEmail() failures for signup and profile edits.
   'email.isEmail': 'VALIDATION_EMAIL_FORMAT',
-  // Game invite (POST /api/game/:id/invite): InviteFriendDto.friendId must be a
-  // real user id, and the client picks it from its own friend list.
-  'friendId.isUuid': 'VALIDATION_FRIEND_ID_FORMAT',
 };
 
 // Which failing constraint to prefer when a field breaks more than one rule
@@ -55,11 +52,59 @@ function validationExceptionFactory(errors: ValidationError[]): BadRequestExcept
   return new BadRequestException({ statusCode: 400, message, error: 'Bad Request' });
 }
 
+// Engine-to-backend result posts carry the room's chat transcript (M3), and a long
+// game's channel is a few hundred kilobytes: Express's 100 kB default would refuse the
+// very report that writes the rows. Two json parsers split the URL space instead of one
+// global cap, so the raised limit is the two engine routes' own and an ordinary request
+// can never grow.
+//
+// What a `type` function answers is load-bearing, and it is not a media type: body-parser
+// takes a function `type` as its own `shouldParse` test and reads the answer as a boolean,
+// so a truthy return parses the body whatever Content-Type it carries. Answering with the
+// string 'application/json' therefore parsed every bodied request, multipart included, in
+// the 100 kB parser, which refused the avatar upload before multer ever saw the file. Both
+// predicates are content-type tests instead: `false` skips a request without touching its
+// stream, so the other parser still gets to read it.
+const ENGINE_BODY_LIMIT = '2mb';
+const DEFAULT_BODY_LIMIT = '100kb';
+
+// What a `type` predicate is handed: the request as it arrives, before routing. `is` is
+// Express's content-type test, always there at runtime but absent from Node's own
+// IncomingMessage type, which is the shape the option is declared with.
+type BodyParserRequest = {
+  url?: string;
+  is?: (contentType: string) => string | false | null;
+};
+
+// `is()` answers the matched media type ('application/json' for `application/json;
+// charset=utf-8`), false for another one, and null when the request has no body at all.
+const isJsonRequest = (req: BodyParserRequest) => !!req.is?.('application/json');
+
+// The two routes the engine posts a result to. Matched on the URL alone, before
+// routing, because a body parser never learns which handler will answer.
+export function engineResultRoute(url: string | undefined): boolean {
+  if (!url) return false;
+  const path = url.split('?')[0];
+  return path === '/api/game/end' || /^\/api\/game\/[^/]+\/abandon$/.test(path);
+}
+
 // App entry point: builds the NestJS app, sets up trust-proxy, cookies and validation,
 // exposes a /health DB check, and starts listening on port 3000.
 // Called once at startup from the line below.
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Raised cap first, for the engine result routes only, then the default parser. Each
+  // predicate owns its URL half and takes JSON only, so multipart reaches multer intact;
+  // a refusing parser leaves the body unread for the next.
+  app.useBodyParser('json', {
+    limit: ENGINE_BODY_LIMIT,
+    type: (req: BodyParserRequest) => engineResultRoute(req.url) && isJsonRequest(req),
+  });
+  app.useBodyParser('json', {
+    limit: DEFAULT_BODY_LIMIT,
+    type: (req: BodyParserRequest) => !engineResultRoute(req.url) && isJsonRequest(req),
+  });
 
   // Trust internal hops (localhost/LAN/tunnel) by address, so req.ip is the
   // real client IP for rate limiting and can't be spoofed via X-Forwarded-For.

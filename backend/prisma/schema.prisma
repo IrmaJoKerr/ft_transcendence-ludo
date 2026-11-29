@@ -28,14 +28,17 @@ enum PlayerColor {
   BLUE
 }
 
-enum GameStatus {
-  COMPLETED
-  ABANDONED
-}
-
 enum GameType {
   PVP
   PVE
+}
+
+// How a match row came to exist: `COMPLETED` is a game that finished with a
+// winner, `ABANDONED` is a seat that left a room (or a room that was torn down)
+// before anybody won. Both kinds are rows; only a completed one scores.
+enum MatchStatus {
+  COMPLETED
+  ABANDONED
 }
 
 // ─── User ────────────────────────────────────────────────────────────────────
@@ -46,32 +49,28 @@ model User {
   displayName      String    @unique
   email            String?   @unique
   password_hash    String? // null for OAuth-only users
-  emailVerified            DateTime?
-  twoFactorEnabled         Boolean   @default(false)
-  language                 String    @default("en") // email language: en | fr | ms
+  emailVerified    DateTime?
+  twoFactorEnabled Boolean   @default(false)
+  language         String    @default("en") // email language: en | fr | ms
 
-  accounts      Account[]
-  notifications Notification[]
-  achievement   Achievement?
+  accounts    Account[]
+  achievement Achievement?
+  stats       PlayerStats?
+  history     MatchHistory[]
 
-  gameParticipants    GameParticipant[]
   friendshipsAsUser1 Friendship[] @relation("FriendshipUser1")
   friendshipsAsUser2 Friendship[] @relation("FriendshipUser2")
 
-  rating                 Int        @default(0)
-  highestRating          Int        @default(0)
-  wins                   Int        @default(0)
-  losses                 Int        @default(0)
-  winStreak              Int        @default(0)
-  bestWinStreak          Int        @default(0)
-  botWins                Int        @default(0)
-  humanWins              Int        @default(0)
-  avatarStyle            String     @default("bottts")
+  avatarStyle            String  @default("bottts")
   avatarPhoto            Bytes?
   avatarPhotoContentType String?
-  disconnectCount        Int        @default(0)
-  reconnectCount         Int        @default(0)
-  pveGameStreak          Int        @default(0)
+  // Derivative of avatarPhoto, built on upload (256 px WebP): what the avatar
+  // route prefers to serve. Null means "no derivative" (a row stored before
+  // thumbnails existed, or an upload sharp could not decode) and the route falls
+  // back to avatarPhoto. Never the signal for "has a photo": that stays
+  // avatarPhotoContentType, and both is written by the same update.
+  avatarThumb            Bytes?
+  avatarThumbContentType String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -117,36 +116,123 @@ model Account {
   @@index([userId])
 }
 
-// ─── Game (historical results only: matchmaking lives in Redis) ─────────────
+// ─── PlayerStats (the career: one row per account) ───────────────────────────
 
-model Game {
-  id         String     @id
-  startedAt  DateTime
-  endedAt    DateTime
-  status     GameStatus @default(COMPLETED)
-  gameType   GameType   @default(PVP)
-  inviteCode String?    @unique
+// The mutable half of a career, and the only place a lifetime number is read
+// from. Every account gets a row at creation (`stats: { create: {} }`) and the
+// postgame write is an upsert, so a row lost to a manual DELETE self-heals instead
+// of bricking match-end. A bot has no row: it is a seat, not an account.
+model PlayerStats {
+  id      String @id @default(uuid()) // spare id, like Achievement
+  user_id String @unique // one row per account: the real key
 
-  participants GameParticipant[]
-}
+  rating        Int @default(0) // the career rating; the leaderboard rebuild reads this
+  highestRating Int @default(0)
 
-model GameParticipant {
-  id              String      @id
-  game_id         String
-  user_id         String
-  color           PlayerColor
-  rank            Int // 1st, 2nd, 3rd, 4th place
-  piecesCaptured  Int         @default(0)
-  piecesInGoal    Int         @default(0) // 0-4
-  clashDefends    Int         @default(0) // QTE: rounds won as defender
-  clashAttacksWon Int         @default(0) // QTE: rounds won as attacker
-  barrierBreaks   Int         @default(0) // Barrier Buster: token-priced prison exits that won their clash chain
+  gamesPlayed   Int @default(0)
+  wins          Int @default(0)
+  losses        Int @default(0)
+  winStreak     Int @default(0)
+  bestWinStreak Int @default(0)
+  botWins       Int @default(0) // rank-1 in PVE
+  humanWins     Int @default(0) // rank-1 in PVP
+  pveGameStreak Int @default(0) // consecutive PvE games, any outcome
+  pvpGameStreak Int @default(0) // consecutive PvP games, any outcome
 
-  game Game @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  totalTurns          Int @default(0)
+  totalCaptures       Int @default(0)
+  totalPiecesInGoal   Int @default(0)
+  totalPiecesLost     Int @default(0)
+  // Three sixes in a row forfeit the turn: the classic rule, and the only sixes
+  // tally a career keeps (the raw face count is not a number the profile prints).
+  totalThreeSixes     Int @default(0)
+  // Clash rounds, split by the side the seat stood on and by the outcome: the same
+  // seat attacks one round and defends the next, so "clashes won" is a sum of two
+  // roles, never one number the engine could have tallied on its own.
+  clashAttacksWon     Int @default(0)
+  clashDefendsWon     Int @default(0) // repulses: the defender won the round
+  clashAttacksLost    Int @default(0)
+  clashDefendsLost    Int @default(0)
+  clashWallBattlesWon Int @default(0) // Wall Breaker chains won on a wall
+  clashWallsAttacked  Int @default(0)
+  clashWallsDefended  Int @default(0)
+
+  // The swing the last match applied, clamped, for the stats card's "latest" line.
+  lastRatingDelta Int @default(0)
+
+  updatedAt DateTime @updatedAt
+
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
-  @@unique([game_id, user_id])
-  @@unique([game_id, color])
+  @@index([rating(sort: Desc)]) // the leaderboard rebuild sorts on this
+}
+
+// ─── MatchHistory (one row per account per finished match) ───────────────────
+
+// What happened, written once and never recomputed: `ratingDelta` is the clamped
+// delta that was actually applied, and the counters are the ones the engine
+// tallied. There is no parent `Game` row — `game_id` is the engine's id, and a
+// row renders on its own from `participants`, so nothing here needs a join.
+model MatchHistory {
+  id      String @id @default(uuid())
+  user_id String
+  game_id String // the engine's match id: no parent row, no foreign key
+
+  playedAt   DateTime // start of the match: the sort key and the printed date
+  durationMs Int      @default(0) // end minus start: what achSpeedDemon reads
+
+  gameType  GameType
+  gameModes Json // the room rules as played (see room-rules.ts), plus playerCount
+  color     PlayerColor
+  // 1, or anything else: the engine reports the winner and bumps every other seat to
+  // 2, so there is no placement to read and none is meant (`result-submitter.ts`).
+  // A win is therefore `status = COMPLETED AND rank = 1` — derived, never stored as a
+  // boolean: a row that brought four pieces home is the only winner, and every seat
+  // that did not is a loss. No 2nd/3rd/4th is recorded, so a reader must never label
+  // a non-1 rank as a placing.
+  rank      Int
+
+  // The one state a row has. An abandoned row is written by the departure
+  // (`POST /api/game/:id/abandon`) or by the teardown of a room that lost quorum,
+  // and it never reaches PlayerStats, the rating, the leaderboard or an
+  // achievement: `rank` is the seat's player count (last) and `ratingDelta` is 0.
+  status MatchStatus @default(COMPLETED)
+
+  ratingDelta Int // immutable, and the clamped delta actually applied
+
+  totalTurns          Int @default(0)
+  totalCaptures       Int @default(0)
+  piecesInGoal        Int @default(0)
+  piecesLost          Int @default(0)
+  // Three-six forfeits: the classic rule's cost, tallied per game because it is
+  // the only sixes number a row prints (faces rolled are not stored).
+  threeSixes          Int @default(0)
+  clashAttacksWon     Int @default(0)
+  clashDefendsWon     Int @default(0) // repulses: the defender won the round
+  clashAttacksLost    Int @default(0)
+  clashDefendsLost    Int @default(0)
+  clashWallBattlesWon Int @default(0)
+  clashWallsAttacked  Int @default(0)
+  clashWallsDefended  Int @default(0)
+
+  // Snapshot of every seat in the room, bots included: the row renders with no
+  // join, and it still reads the same after another player deletes their account.
+  participants Json
+
+  // The seat's own transcript, already filtered to what they were shown (`chat`
+  // is written once, at the end of the room, and is never read by the result
+  // route). `chatTruncated` says the payload outgrew the wire cap and the tail
+  // was dropped. Both stay null/false until a room writes them.
+  chat          Json?
+  chatTruncated Boolean @default(false)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  // The idempotency guard: a duplicate result delivery for the same seat is
+  // refused by the data, not by a `Game` row that no longer exists.
+  @@unique([user_id, game_id])
+  @@index([user_id, playedAt(sort: Desc)]) // the history page read
+  @@index([game_id]) // "who else was in my match", per-game achievement evaluation
 }
 
 // ─── Friendship ──────────────────────────────────────────────────────────────
@@ -170,6 +256,18 @@ model Friendship {
   requestCount  Int       @default(0)
   lastRequestAt DateTime?
 
+  // The refusal ladder of a challenge (19.6): how many of the other side's
+  // challenges this side has refused, and until when those refusals suspend the
+  // pair. One pair per side, so neither player's ladder can overwrite the other's.
+  // It lives here rather than in Redis because it is not transient: the deadline
+  // is a couple of hours but the streak outlives it (the third refusal costs a
+  // day, and an accept is what resets the count), so it is the same species as the
+  // two cooldowns above, read lazily off the row the gate already loads.
+  user1RefusalStreak Int       @default(0)
+  user2RefusalStreak Int       @default(0)
+  user1RefusalsUntil DateTime?
+  user2RefusalsUntil DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -178,21 +276,4 @@ model Friendship {
 
   @@index([user1Id, user1Status])
   @@index([user2Id, user2Status])
-}
-
-// ─── Notification ────────────────────────────────────────────────────────────
-// Persisted so the bell icon shows missed notifications from offline time. The SSE
-// stream pushes new ones; this table is the source of truth for the unread list.
-
-model Notification {
-  id        String   @id @default(uuid())
-  userId    String
-  type      String // 'friend_request' | 'friend_accepted' | 'game_invite' | 'achievement'
-  payload   Json // flexible per-type data (e.g. { fromUsername, gameId, ... })
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, read])
 }

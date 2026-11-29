@@ -9,7 +9,7 @@ add_header X-Frame-Options "SAMEORIGIN" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "geolocation=(), camera=(), microphone=()" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests;" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; upgrade-insecure-requests;" always;
 
 # Root directory of the React SPA static files
 root /usr/share/nginx/html;
@@ -97,9 +97,9 @@ location /api/ {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
-    # /api/notifications/stream is a long-lived SSE connection that can sit idle
-    # for minutes. The 60 s default cut it mid-chunk, so match /socket.io/ and
-    # disable buffering so events flush immediately.
+    # These come from the SSE notification stream that used to live here (a
+    # 60 s default cut it mid-chunk). Nothing under /api/ streams any more, but
+    # a long request still must not be closed at 60 s, so they stay.
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
     proxy_buffering off;
@@ -127,6 +127,26 @@ location /socket.io/ {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     # Long-lived sockets: don't cut idle gameplay connections at 60s.
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+
+# ═══════════════════════════════════════════════════════
+# SESSION WEBSOCKET PROXY: same-origin wss://<host>/ws-socket.io/ to backend.
+# One socket per tab, authenticated by the `token` cookie; its own path so it
+# cannot collide with the engine's default /socket.io/ above.
+# ═══════════════════════════════════════════════════════
+location /ws-socket.io/ {
+    set $backend_upstream http://backend:3000;
+    proxy_pass $backend_upstream;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # Long-lived sockets: an idle SPA tab must not be cut at the 60s default.
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
 }

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { RetroAuthLayout } from '../components/RetroAuthLayout';
 import { navigate } from '../router';
 import { useApp } from '../store';
-import '../styles/retrowave.css';
 import {
   RETRO_AUTH_BTN,
   RETRO_AUTH_ERROR,
@@ -15,10 +14,9 @@ import {
   RETRO_AUTH_SUBTITLE,
   RETRO_AUTH_TITLE,
 } from '../styles/tw';
+import { retroAudio } from '../utils/audio';
 
-/**
- * Reset step 1: request a link; the confirmation is unconditional (no enumeration).
- */
+// Reset step 1: request a link; the confirmation is unconditional (no enumeration).
 export function ForgotPassword() {
   const { t } = useTranslation();
   const { forgotPassword } = useApp();
@@ -46,13 +44,14 @@ export function ForgotPassword() {
             {t('auth.checkInboxTitle')}
           </div>
           <div className={RETRO_AUTH_MUTED} style={{ lineHeight: 1.5, fontSize: '14px' }}>
-            {t('auth.resetSentPrefix')} <b style={{ color: '#00f0ff' }}>{email}</b>{' '}
+            {t('auth.resetSentPrefix')} <b className="text-(--accent-cyan)">{email}</b>{' '}
             {t('auth.resetSentSuffix')}
           </div>
           <div className={RETRO_AUTH_MUTED} style={{ fontSize: '13px' }}>
             {t('auth.rememberedIt')}{' '}
             <a
               onClick={() => {
+                retroAudio.playUiBeep(400, 0.05);
                 navigate('/login');
               }}
               className={RETRO_AUTH_LINK}
@@ -69,6 +68,7 @@ export function ForgotPassword() {
     <RetroAuthLayout tag={t('auth.forgotYourPasswordTag')}>
       <form
         onSubmit={(e) => {
+          retroAudio.playUiBeep(880, 0.05);
           void onSubmit(e);
         }}
         style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 20 }}
@@ -100,6 +100,7 @@ export function ForgotPassword() {
           {t('auth.rememberedIt')}{' '}
           <a
             onClick={() => {
+              retroAudio.playUiBeep(400, 0.05);
               navigate('/login');
             }}
             className={RETRO_AUTH_LINK}

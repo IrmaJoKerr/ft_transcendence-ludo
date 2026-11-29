@@ -18,7 +18,6 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { LoginDto } from './dto/login.dto';
 import { TwoFactorDto } from './dto/twofactor.dto';
-import { TwoFactorSettingDto } from './dto/two-factor-setting.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
@@ -29,9 +28,8 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { GoogleAuthGuard, GithubAuthGuard, FortyTwoAuthGuard } from './oauth.guards';
 import { requireSecret, isTunnelRequest } from '../secrets';
 import { CSRF_COOKIE, issueCsrfCookie, isValidCsrfToken } from '../common/csrf';
+import { ACCESS_COOKIE } from './auth.constants';
 
-// Access-token cookie: JwtStrategy reads this
-const ACCESS_COOKIE = 'token';
 const ACCESS_MAX_AGE_MS = 15 * 60 * 1000; // 15 min
 // Refresh-token cookie, only the auth routes need it, so it's scoped to
 // /api/auth rather than sent on every API call. Long-lived.
@@ -46,7 +44,7 @@ const LAN_IP = process.env.LAN_IP?.trim();
 const HTTPS_PORT = process.env.HTTPS_PORT ?? '8443';
 
 // Public frontend URL for this request: tunnel, LAN, or localhost.
-// See docs/backend/backend-auth-module.md (Frontend URL resolution).
+// See docs/backend/Backend-auth-module.md (Frontend URL resolution).
 function frontendUrlFor(req: Request): string {
   const host = req.get('host') ?? '';
   if (isTunnelRequest(host)) return NGROK_FRONTEND_URL;
@@ -78,7 +76,7 @@ export class AuthController {
 
   // POST /verify-email: redeems a signup or email-change link. The token arrives
   // in the body, never the query string, so it cannot reach any log. The SPA maps
-  // `result` to a landing route: see docs/backend/backend-auth-module.md.
+  // `result` to a landing route: see docs/backend/Backend-auth-module.md.
   @Post('verify-email')
   @HttpCode(200)
   async verifyEmail(@Body() dto: VerifyEmailDto) {
@@ -245,24 +243,6 @@ export class AuthController {
     res.clearCookie(ACCESS_COOKIE, { path: '/' });
     res.clearCookie(REFRESH_COOKIE, { path: REFRESH_PATH });
     return result;
-  }
-
-  // 2FA preference (logged-in user toggles their own)
-  @UseGuards(JwtAuthGuard)
-  @Get('2fa')
-  getTwoFactor(@Req() req: Request) {
-    return this.authService.getTwoFactorSetting((req.user as { id: string }).id);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Throttle(AUTH_THROTTLE.setTwoFactor)
-  @Patch('2fa')
-  setTwoFactor(@Req() req: Request, @Body() dto: TwoFactorSettingDto) {
-    return this.authService.setTwoFactorSetting(
-      (req.user as { id: string }).id,
-      dto.enabled,
-      dto.currentPassword,
-    );
   }
 
   // **Google OAuth**

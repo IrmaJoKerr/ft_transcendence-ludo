@@ -1,10 +1,6 @@
-// Bot ids are `bot-<color>`, owned here for the backend; the engine keeps its own
-// copy in socket/auth.ts.
+// Bot ids use `bot-<color>`; the engine keeps its own copy. The prefix only mints an id:
+// a seat's kind comes from `player<N>_isBot`, never from the id shape.
 export const BOT_PREFIX = 'bot-';
-
-export function isBotUserId(userId: string | undefined | null): boolean {
-  return !!userId && userId.startsWith(BOT_PREFIX);
-}
 
 // A human (display) name may not masquerade as a bot: reserve the `bot` stem
 // followed by a separator (`bot-`, `bot `, `bot_`), case-insensitive.

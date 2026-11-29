@@ -4,7 +4,7 @@ import type { LudoBot } from '../bot';
 import type { GameSocket } from './auth';
 import { JoinManager } from './join-manager';
 import type { RoomRegistry } from './room-context';
-import { finalizeDeparture } from '../player-handler';
+import { keyFor } from '../clash';
 import type { PlayerColor, PieceId } from '../types';
 
 // SocketHandlers maps socket events to engine actions; the join_game flow
@@ -26,6 +26,7 @@ export class SocketHandlers {
     private scheduleBotTurn?: (gameId: string) => void,
     private notifyAbort?: (gameId: string) => void,
     refreshIdle?: (gameId: string) => void,
+    onJoined?: (socket: GameSocket) => void,
   ) {
     this.joinManager = new JoinManager(
       this.store,
@@ -34,6 +35,7 @@ export class SocketHandlers {
       this.getOrCreateBot,
       this.scheduleBotTurn,
       refreshIdle,
+      onJoined,
     );
   }
 
@@ -97,10 +99,10 @@ export class SocketHandlers {
     })();
   }
 
-  // 'skip_bust' event: decline the armed Barrier Buster exit holding the turn. The
+  // 'skip_wall_breaker' event: decline the armed Wall Breaker exit holding the turn. The
   // engine owns the rule (the move must be on the table, never on a 6), so this only
   // repeats the turn and ownership pre-check, then passes. Errors go to that socket.
-  handleSkipBust(socket: GameSocket): void {
+  handleSkipWallBreak(socket: GameSocket): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
     if (!gameId || !color) {
@@ -114,7 +116,7 @@ export class SocketHandlers {
         if (state?.status === 'active') {
           if (state.currentTurn !== color) return;
         }
-        await this.engine.skipArmedBust(gameId);
+        await this.engine.skipArmedWallBreak(gameId);
       } catch (error) {
         // A refused Skip is dropped silently: the intent is a pass, the token is never
         // at risk, and the client sends one only where the engine accepts it, so a
@@ -124,10 +126,10 @@ export class SocketHandlers {
     })();
   }
 
-  // 'arm_barrier' event: the Barrier Buster switch, clash mode only. Armed means
+  // 'arm_wall_breaker' event: the Wall Breaker switch, clash mode only. Armed means
   // this turn may break a wall, and every wall landing spends a token; disarmed means
   // a wall blocks it. The engine owns the flag; this repeats the ownership check.
-  handleArmBarrier(socket: GameSocket, armed: boolean): void {
+  handleArmWallBreaker(socket: GameSocket, armed: boolean): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
     if (!gameId || !color) {
@@ -137,11 +139,23 @@ export class SocketHandlers {
 
     void (async () => {
       try {
-        await this.engine.setBarrierArmed(gameId, color, armed);
+        await this.engine.setWallBreakerArmed(gameId, color, armed);
       } catch (error) {
         socket.emit('error', `Arm failed: ${error}`);
       }
     })();
+  }
+
+  // 'dice_tapped' event: the roller caught their spinning die (38.7). A cosmetic relay on
+  // the pattern `clash_press` sets — the seat, broadcast to the room, nothing else. It
+  // reads no state and takes no game lock: a tap cannot move the face or the landing, so
+  // there is nothing here for a client to profit from, and a stale one degrades to a
+  // client that does not see the branch. A socket bound to no seat asserts nothing.
+  handleDiceTap(socket: GameSocket): void {
+    const gameId = socket.data.gameId;
+    const color = socket.data.playerColor;
+    if (!gameId || !color) return;
+    this.engine.emitEvent({ type: 'dice_tapped', gameId, color });
   }
 
   // 'clash_card_hold' event: the result-card release handshake. The client forecasts
@@ -169,7 +183,7 @@ export class SocketHandlers {
 
   // 'clash_input' event: one keypress in the capture QTE. The key picks the side,
   // then the seat binding proves ownership (hotseat owns both). `count` is the tablet
-  // tap weight, clamped to CLASH_TAP_COUNT_MAX; the per-side cap gates events.
+  // tap weight, clamped to CLASH_TAP_COUNT; the per-side cap gates events.
   handleClashInput(socket: GameSocket, key: string, count = 1): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
@@ -192,9 +206,12 @@ export class SocketHandlers {
           : clash.defender === color;
 
         let pressColor: PlayerColor | null = null;
-        if (key === clash.attackerKey && ownsAttacker) {
+        // The live letter per side, not the round's opening one: on a key-shift room
+        // the schedule moves underneath the handler, and the press is judged against
+        // whichever letter the engine is accepting at this instant.
+        if (key === keyFor(clash, clash.attacker) && ownsAttacker) {
           pressColor = clash.attacker;
-        } else if (key === clash.defenderKey && ownsDefender) {
+        } else if (key === keyFor(clash, clash.defender) && ownsDefender) {
           pressColor = clash.defender;
         }
         if (!pressColor) return;
@@ -221,39 +238,6 @@ export class SocketHandlers {
         await this.engine.handlePlayerReady(gameId, color);
       } catch (error) {
         socket.emit('error', `Ready failed: ${error}`);
-      }
-    })();
-  }
-
-  handleSelectColor(socket: GameSocket, color: string): void {
-    const gameId = socket.data.gameId;
-    const userId = socket.data.userId;
-    if (!gameId || !userId) {
-      socket.emit('error', 'Not in a game');
-      return;
-    }
-
-    void (async () => {
-      try {
-        const previousColor = socket.data.playerColor;
-        await this.engine.handlePlayerSelectColor(gameId, userId, color as PlayerColor);
-        // Keep the socket binding and the room's seat bindings in sync with the
-        // engine's seat swap: vacate the old seat ONLY if it still maps to this
-        // user, since during a swap that color may already belong to the opponent.
-        if (
-          previousColor &&
-          previousColor !== color &&
-          this.rooms.get(gameId)?.unbindSeatIf(previousColor, userId)
-        ) {
-          await this.store.clearSeatUser(gameId, previousColor);
-        }
-        this.rooms.ensure(gameId).bindSeat(color as PlayerColor, userId);
-        await this.store.setSeatUser(gameId, color as PlayerColor, userId);
-        socket.data.playerColor = color as PlayerColor;
-      } catch (error) {
-        // LobbyManager throws i18n codes (lobby.ts); forward the code so the
-        // client can localize it. Unmapped messages stay console-only.
-        socket.emit('error', error instanceof Error ? error.message : String(error));
       }
     })();
   }
@@ -291,25 +275,14 @@ export class SocketHandlers {
         if (state.status === 'finished') {
           void socket.leave(gameId);
         } else if (state.status === 'waiting') {
-          // Waiting room: reversible leave via the unified chokepoint. The seat
-          // is reserved (not freed) so rejoin returns the same colour.
-          await finalizeDeparture(
-            this.store,
-            this.engine.emitEvent.bind(this.engine),
-            gameId,
-            color,
-            'waiting_leave',
-          );
+          // Waiting room: returning to the lobby never costs the seat (R12), so this
+          // is a reconnect window, not a departure: the seat stays counted for five
+          // minutes and a rejoin resumes it in place.
+          await this.engine.startReconnectGrace(gameId, color, this.notifyAbort);
           void socket.leave(gameId);
         } else if (state.status === 'active') {
-          // Live game: per-player exit via the unified chokepoint.
-          await finalizeDeparture(
-            this.store,
-            this.engine.emitEvent.bind(this.engine),
-            gameId,
-            color,
-            'leave',
-          );
+          // Live game: per-player exit through the departure funnel.
+          await this.engine.departSeat(gameId, color, 'leave', this.notifyAbort);
           void socket.leave(gameId);
         }
       } catch (error) {
@@ -318,8 +291,8 @@ export class SocketHandlers {
     })();
   }
 
-  // Socket disconnect: start (or ignore, if already running) the reconnect
-  // grace period for the player's seat.
+  // Socket disconnect: start (or ignore, if already running) the seat's reconnect
+  // window. It arms a countdown and departs nobody.
   handleDisconnect(socket: GameSocket): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
@@ -327,11 +300,12 @@ export class SocketHandlers {
 
     void (async () => {
       try {
-        await this.engine.handlePlayerDisconnect(gameId, color, this.notifyAbort);
+        await this.engine.startReconnectGrace(gameId, color, this.notifyAbort);
         // Settle a mid-clash disconnect at once (higher meter wins, ties go to the
-        // attacker) instead of freezing the QTE for the grace window. This runs after
-        // handlePlayerDisconnect released the lock; the resolve takes it again.
-        await this.engine.resolveClashOnDisconnect(gameId);
+        // attacker) instead of freezing the QTE for the grace window. `color` is the
+        // seat that left, so R1 keeps the abandoned round from going to it. This runs
+        // after startReconnectGrace released the lock; the resolve takes it again.
+        await this.engine.resolveClashOnDisconnect(gameId, color);
       } catch (error) {
         console.error('Disconnect handler error:', error);
       }

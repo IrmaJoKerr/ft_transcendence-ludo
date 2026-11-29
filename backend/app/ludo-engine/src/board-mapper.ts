@@ -1,8 +1,8 @@
 import type { PlayerColor, PieceId } from './types';
 
-// All coordinate math and step-to-position translations for the shared
-// 52-square track, plus safe-zone and blockade helpers. Static-only;
-// used by move-validator.ts and bot.ts.
+// Board coordinate math, step-to-position translation, safe zones and blockades.
+// These are topology, not tunables, so they stay mirrored with the client geometry;
+// the board geometry harness asserts both agree.
 export class BoardMapper {
   // Safe zone track positions (shared by all players).
   private static readonly SAFE_TRACK_POSITIONS = [1, 9, 14, 22, 27, 35, 40, 48];

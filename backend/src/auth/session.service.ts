@@ -1,51 +1,69 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import Redis from 'ioredis';
+import { Inject, Injectable } from '@nestjs/common';
+import type Redis from 'ioredis';
 import { createHash, randomBytes } from 'node:crypto';
-import { secret } from '../secrets';
+import { REDIS_CLIENT } from '../common/redis-client';
+import { AUTH_REVOKED_PREFIX } from './auth.constants';
 
 const REFRESH_TTL_S = 7 * 24 * 60 * 60; // refresh tokens live 7 days
-// A consumed token presented again this soon, while its replacement is still
-// live, is the documented two-tab race, not theft: both tabs posted the same
-// cookie before either response landed. Older replays revoke every session.
+// A consumed token replayed this soon, while its replacement is live, is the known
+// two-tab race, not theft. Older replays revoke every session.
 const REUSE_GRACE_MS = 15_000;
 
 export type RotateResult = { userId: string; newToken: string } | { reused: true } | null;
 
+// One live session per account, atomically: drop every sibling refresh key, then write
+// the new one. A Lua script prevents an overlapping login and rotation from leaving two
+// sessions or none. Returns the sibling count evicted; zero is an ordinary refresh.
+const ISSUE_SESSION = `
+local key = KEYS[1]
+local newHash = ARGV[1]
+local userId = ARGV[2]
+local ttl = tonumber(ARGV[3])
+local evicted = 0
+for _, h in ipairs(redis.call('SMEMBERS', key)) do
+  if h ~= newHash then
+    redis.call('DEL', 'refresh:' .. h)
+    evicted = evicted + 1
+  end
+end
+redis.call('DEL', key)
+redis.call('SET', 'refresh:' .. newHash, userId, 'EX', ttl)
+redis.call('SADD', key, newHash)
+redis.call('EXPIRE', key, ttl)
+return evicted
+`;
+
 @Injectable()
 // Refresh-token session store in Redis: minting, rotation and revocation of
-// the 7-day refresh tokens that back the 15-min JWT access tokens. Used by
-// auth.service.ts (login, refresh, logout, password reset).
-export class SessionService implements OnModuleDestroy {
-  // Redis client holding refresh:<sha256(token)> -> userId, plus a
-  // sessions:<userId> set indexing all of a user's live sessions.
-  private redis: Redis;
-
-  constructor() {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
-    this.redis.on('error', (error) => {
-      console.error('Redis error:', error.message);
-    });
-  }
-
-  async onModuleDestroy() {
-    await this.redis.quit();
-  }
+// the 7-day refresh tokens that back the 15-min JWT access tokens. Used by the
+// auth services (login, refresh, logout, password reset, account deletion).
+export class SessionService {
+  // Redis holds `refresh:<sha256(token)>` to userId plus a `sessions:<userId>` index.
+  // The index has at most one hash and is the list the revoke methods walk; deleting a
+  // refresh key alone would leave a hash for the next sweep.
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
   private hash(value: string): string {
     return createHash('sha256').update(value).digest('hex');
   }
 
-  // Mint a new refresh token for a user and record it as a live session.
+  // Mint a new refresh token for a user and record it as a live session. One
+  // session per account (D8): the newest login takes the account over, so the
+  // others are revoked in the same atomic step that writes this one.
   async issue(userId: string): Promise<string> {
     const token = randomBytes(32).toString('hex');
-    const h = this.hash(token);
-    await this.redis.set(`refresh:${h}`, userId, 'EX', REFRESH_TTL_S);
-    // Track it under the user so resetPassword can revoke every session at once.
-    await this.redis.sadd(`sessions:${userId}`, h);
-    await this.redis.expire(`sessions:${userId}`, REFRESH_TTL_S); // TTL of the longest session
+    const evicted = await this.redis.eval(
+      ISSUE_SESSION,
+      1,
+      `sessions:${userId}`,
+      this.hash(token),
+      userId,
+      REFRESH_TTL_S,
+    );
+    // The push closes the superseded device's sockets (D4), so a login from
+    // another machine ends the first one at once. A rotation evicts nothing
+    // (its consumed hash was already removed), so an ordinary refresh is silent.
+    if (Number(evicted) > 0) await this.publishRevoked(userId);
     return token;
   }
 
@@ -97,12 +115,18 @@ export class SessionService implements OnModuleDestroy {
     return { reused: true };
   }
 
-  // Revoke a single session (logout on this device).
-  async revoke(token: string): Promise<void> {
+  // Revoke a single session (logout on this device). Returns the account the
+  // token belonged to: logout needs it to end that account's live match, and this
+  // lookup already reads it. An unknown or expired token returns null.
+  async revoke(token: string): Promise<string | null> {
     const h = this.hash(token);
     const userId = await this.redis.get(`refresh:${h}`);
     await this.redis.del(`refresh:${h}`);
-    if (userId) await this.redis.srem(`sessions:${userId}`, h);
+    if (userId) {
+      await this.redis.srem(`sessions:${userId}`, h);
+      await this.publishRevoked(userId);
+    }
+    return userId;
   }
 
   // Revoke every session a user has (e.g. after a password reset).
@@ -111,6 +135,7 @@ export class SessionService implements OnModuleDestroy {
     const keys = hashes.map((h) => `refresh:${h}`);
     if (keys.length) await this.redis.del(...keys);
     await this.redis.del(`sessions:${userId}`);
+    await this.publishRevoked(userId);
   }
 
   // Revoke every session EXCEPT the one carrying `keepToken`.
@@ -124,6 +149,15 @@ export class SessionService implements OnModuleDestroy {
     else if (revokeHashes.length > 0) await this.redis.srem(`sessions:${userId}`, ...revokeHashes);
     const keys = revokeHashes.map((h) => `refresh:${h}`);
     if (keys.length) await this.redis.del(...keys);
+    // The push is per account (D4 carries no session id), so the kept device
+    // loses its socket too and reconnects at once with its still-valid cookie.
+    if (revokeHashes.length > 0) await this.publishRevoked(userId);
+  }
+
+  // The socket layer closes a revoked account's sockets by push, so an access
+  // token that outlives its session cannot keep a connection receiving events.
+  private async publishRevoked(userId: string): Promise<void> {
+    await this.redis.publish(`${AUTH_REVOKED_PREFIX}${userId}`, '1');
   }
 }
 

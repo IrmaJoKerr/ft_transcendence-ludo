@@ -1,0 +1,635 @@
+/* ==========================================================================
+   APP - the shell rule, keyframes, fieldsets and components
+   ========================================================================== */
+
+/* Everything here is app, not era: no palette lives in this file. The two theme tables and the
+   tokens derived from them are `theme-base.css`, loaded before this sheet by `main.tsx`, and
+   `--fs-*` arrives from there too. */
+/* --------------------------------------------------------------------------
+   GLOBAL & RESET STYLES
+   -------------------------------------------------------------------------- */
+
+/* No CSS reset here; Tailwind's preflight (imported by `index.css`) supplies it.
+   This file is unlayered, so a rule added here beats every utility class. */
+
+/* Native controls and scrollbars follow the era palette. The focus ring is global;
+   an inline `outline: none` still wins, which is why the audit removed it from
+   interactive controls. */
+:root {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+::selection {
+  background: rgb(var(--accent-pink-rgb) / 0.35);
+  color: var(--text-main);
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--bg-primary);
+  background-image: var(--shell-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  overflow-x: hidden;
+  position: relative;
+  transition:
+    background-color 0.4s ease,
+    color 0.4s ease;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--accent-pink);
+  border: 1px solid var(--accent-cyan);
+}
+
+/* One bounded scroll surface per panel: reserve the bar's width before the list
+   overflows, so revealing it never shifts a row sideways. Chromium keeps the
+   global pink-and-cyan bar; the guarded block gives Firefox a thin themed bar. */
+.scroll-surface {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-surface {
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent-pink) var(--bg-secondary);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   FIELD ERROR SLOT
+   -------------------------------------------------------------------------- */
+
+/* Reserved space under a password field, so filling it on submit cannot shift the
+   form. Two lines fit the longest localized message (fr, 122 characters) at
+   desktop widths; narrower cards wrap further. */
+.field-error {
+  min-height: calc(2 * 1.45em + 4px);
+}
+
+@media (max-width: 560px) {
+  .field-error {
+    min-height: calc(3 * 1.45em + 4px);
+  }
+}
+
+@media (max-width: 430px) {
+  .field-error {
+    min-height: calc(4 * 1.45em + 4px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   CRT MONITOR OVERLAY EFFECTS
+   -------------------------------------------------------------------------- */
+
+/* The literal `.crt-screen` class must stay in the JSX: `body:has(.game-page)`
+   targets it by name, and no Tailwind utility expresses that. */
+.crt-screen {
+  position: relative;
+  z-index: 10;
+  min-height: 100vh;
+}
+
+/* --------------------------------------------------------------------------
+   HYPERSPACE COMMS SCREEN (components/LobbyChat.tsx)
+   -------------------------------------------------------------------------- */
+
+/* The dock's chat screen is one plate in both states: black glass with a hairline edge. */
+.chat-screen {
+  position: relative;
+  background: rgb(var(--shade-rgb));
+  border: 1px solid rgb(var(--accent-cyan-rgb) / 0.18);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.chat-screen--on {
+  box-shadow: inset 0 0 24px rgb(var(--accent-cyan-rgb) / 0.1);
+}
+
+/* The raster: a white sheet that starts as a line across the middle of the plate,
+   opens to the whole frame and burns off. It sits above the picture, so the
+   picture is revealed as it fades rather than fading in beside it. */
+.chat-raster {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: #eaffff;
+  box-shadow: 0 0 28px 8px rgb(var(--accent-cyan-rgb) / 0.55);
+}
+
+/* The picture: the transcript's slot, a placeholder plate today. */
+.chat-picture {
+  position: relative;
+  z-index: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  text-align: center;
+  overflow: hidden;
+}
+
+/* Turn-on and turn-off are decoration: with reduced motion the plate simply
+   appears and disappears, at the same size, in place. */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-screen--on .chat-raster {
+    animation: chatRasterOn 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .chat-screen--on .chat-picture {
+    animation: chatPictureIn 340ms ease-out both;
+  }
+
+  .chat-screen--off .chat-raster {
+    animation: chatRasterOff 220ms cubic-bezier(0.42, 0, 1, 1) both;
+  }
+
+  /* The expanded card rises out of the plate: 10 px of travel and a hair of
+     scale, short enough to read as the same act as the power-on rather than a
+     second one. It is position-fixed, so the transform moves nothing else. */
+  .chat-card {
+    animation: chatCardIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes chatCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes chatRasterOn {
+  0% {
+    transform: scale(0, 0.01);
+    opacity: 1;
+  }
+  /* The line: full width, one or two pixels tall. */
+  14% {
+    transform: scale(1, 0.01);
+    opacity: 1;
+  }
+  /* Held for ~60 ms so the eye reads a line, not a flicker. */
+  30% {
+    transform: scale(1, 0.01);
+    opacity: 1;
+  }
+  /* The raster opens, and the bloom burns off quickly: the picture comes up
+     through a glow rather than under a grey lid. */
+  50% {
+    transform: scale(1, 1);
+    opacity: 0.32;
+  }
+  75% {
+    transform: scale(1, 1);
+    opacity: 0.08;
+  }
+  100% {
+    transform: scale(1, 1);
+    opacity: 0;
+  }
+}
+
+/* Shorter than the turn-on: a tube discharges faster than it warms up. */
+@keyframes chatRasterOff {
+  0% {
+    transform: scale(1, 1);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1, 0.01);
+    opacity: 0.85;
+  }
+  60% {
+    transform: scale(0.35, 0.01);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0, 0.01);
+    opacity: 0;
+  }
+}
+
+/* Under the raster: bright at the moment the frame opens, settled by the end. */
+@keyframes chatPictureIn {
+  0%,
+  45% {
+    opacity: 0;
+    filter: brightness(2.2);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   CLASH: THE SWITCH WARNING'S PULSE
+   -------------------------------------------------------------------------- */
+
+@keyframes pulse-glow {
+  from {
+    filter: drop-shadow(0 0 2px var(--accent-cyan));
+  }
+
+  to {
+    filter: drop-shadow(0 0 12px var(--accent-pink));
+  }
+}
+
+/* The warning leads its switch by 400 ms, so 400 is the whole budget: one breath of the keyframe
+   above, no second keyframe to tune and keep distinct. */
+.clash-switch-warn {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clash-switch-warn--on {
+    animation: pulse-glow 400ms ease-in-out infinite alternate;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   THE DIE (components/Die.tsx)
+   -------------------------------------------------------------------------- */
+
+/* The 80s face's bloom (38): a `box-shadow` on the face itself, never an SVG filter. The app
+   carries no `<filter>` anywhere, six blurred faces inside a tumbling `preserve-3d` transform is
+   a per-frame cost, and a filter would want an id namespace the six faces would share. */
+.die-face[data-era='retro80'] {
+  box-shadow:
+    0 0 9px rgb(var(--accent-cyan-rgb) / 0.45),
+    inset 0 0 10px rgb(var(--accent-pink-rgb) / 0.22);
+}
+
+/* The cube's turn is an inline `transition`, because each act carries its own duration and
+   easing (38.1). */
+@media (prefers-reduced-motion: reduce) {
+  .die-cube {
+    transition: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   GRID DASHBOARD BOARDS & WIDGETS
+   -------------------------------------------------------------------------- */
+
+.app-wrapper.game-page {
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100% !important;
+  max-width: 1440px !important;
+  box-sizing: border-box !important;
+}
+
+/* The bounded panel pages: at desktop widths the shell is the viewport and the
+   main column owns the remaining height, so a list scrolls inside its border.
+   Below 1024 px every page keeps its natural height and ordinary page scroll. */
+@media (min-width: 1024px) {
+  .page-fit-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .page-fit-column {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+/* The desktop `/game` fit: the wrapper is the viewport's one flex column, and the
+   board's measured budget gives it its square; 1280 px starts the grid. The stacked
+   layout keeps its natural height and ordinary page scroll. */
+@media (min-width: 1280px) {
+  .app-wrapper.game-page.game-fit {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .game-fit > header {
+    flex: 0 0 auto;
+  }
+
+  .game-fit > main {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .game-fit > main > * {
+    min-width: 0;
+    min-height: 0;
+  }
+}
+
+/* The landscape-tablet `/game` fit: the same one-viewport three-column room as
+   desktop, but with narrow side tracks so the board keeps its square. This is the
+   100%-zoom answer to the old stacked tablet page, which ran to ~1.8k px tall. */
+@media (orientation: landscape) and (min-width: 1024px) and (max-width: 1279px) {
+  .app-wrapper.game-page.game-fit {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .game-fit > header {
+    flex: 0 0 auto;
+  }
+
+  .game-fit > main {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .game-fit > main > * {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .game-tactical-grid {
+    grid-template-columns:
+      clamp(210px, 19.5vw, 250px)
+      minmax(0, 1fr)
+      clamp(210px, 19.5vw, 250px);
+    gap: var(--game-gap);
+  }
+
+  .game-tactical-grid > .order-1,
+  .game-tactical-grid > .order-2,
+  .game-tactical-grid > .order-3 {
+    order: 0;
+  }
+}
+
+body:has(.game-page) .crt-screen {
+  min-height: 100vh !important;
+}
+
+/* --------------------------------------------------------------------------
+   RETRO MINI ARCADE CANVAS
+   -------------------------------------------------------------------------- */
+
+/* Applied by ARCADE_START_OVERLAY through an arbitrary `animation:` value. Only
+   `scale` animates: Tailwind's `-translate-x-1/2` sets `translate`, which composes
+   with `transform`, so a keyframe `translateX` would add a second -50% shift. */
+@keyframes arcade-start-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 20px rgb(var(--accent-pink-rgb) / 0.35),
+      inset 0 0 12px rgb(var(--accent-cyan-rgb) / 0.2);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 30px rgb(var(--accent-pink-rgb) / 0.7),
+      inset 0 0 18px rgb(var(--accent-cyan-rgb) / 0.4),
+      0 0 10px var(--accent-pink);
+    transform: scale(1.02);
+  }
+}
+
+canvas#arcadeCanvas {
+  background: rgb(var(--shade-rgb));
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* ==========================================================================
+   RESULTS TICKET ANIMATION
+   ========================================================================== */
+
+/* Kept for RESULTS_INVOICE in tw.ts, which applies this via an arbitrary
+   `animation:` value. */
+@keyframes printVendingTicketJitter {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+
+  8% {
+    transform: translate3d(1.2px, -82%, 0);
+    opacity: 1;
+  }
+
+  18% {
+    transform: translate3d(-1px, -62%, 0);
+  }
+
+  28% {
+    transform: translate3d(0.9px, -44%, 0);
+  }
+
+  40% {
+    transform: translate3d(-0.8px, -28%, 0);
+  }
+
+  54% {
+    transform: translate3d(0.6px, -15%, 0);
+  }
+
+  68% {
+    transform: translate3d(-0.4px, -6%, 0);
+  }
+
+  82% {
+    transform: translate3d(0.3px, -1.5%, 0);
+  }
+
+  92% {
+    transform: translate3d(-0.2px, 0.5px, 0);
+  }
+
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   CYBERPUNK GLITCH POPOVER MODAL & CYBER BUTTON DESIGN SYSTEM
+   ========================================================================== */
+
+:root {
+  --flicker: linear(
+    0 0%,
+    0.1864 6.17%,
+    0.0001 14.41%,
+    0.5244 20.97%,
+    0.3927 37.91%,
+    0.8115 60.62%,
+    0.9416 61.92%,
+    0.9928 67.98%,
+    0.5032 70.42%,
+    0.9077 96.96%,
+    0.6736 98.74%,
+    1 100%
+  );
+}
+
+/* Kept for CYBER_MODAL_GLITCH/CYBER_BTN_GLITCH_LAYER/CYBER_MODAL_BOX in
+   tw.ts, which apply these via arbitrary `animation:` values. */
+@keyframes cyberModalFullGlitch {
+  0% {
+    clip-path: var(--clip-one);
+  }
+
+  2%,
+  8% {
+    clip-path: var(--clip-two);
+    transform: translate(calc(var(--shimmy-distance) * -1%), 0);
+  }
+
+  6% {
+    clip-path: var(--clip-two);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  9% {
+    clip-path: var(--clip-two);
+    transform: translate(0, 0);
+  }
+
+  10% {
+    clip-path: var(--clip-three);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  13% {
+    clip-path: var(--clip-three);
+    transform: translate(0, 0);
+  }
+
+  14%,
+  21% {
+    clip-path: var(--clip-four);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  25% {
+    clip-path: var(--clip-five);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  30% {
+    clip-path: var(--clip-five);
+    transform: translate(calc(var(--shimmy-distance) * -1%), 0);
+  }
+
+  35%,
+  45% {
+    clip-path: var(--clip-six);
+    transform: translate(calc(var(--shimmy-distance) * -1%), 0);
+  }
+
+  40% {
+    clip-path: var(--clip-six);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  50% {
+    clip-path: var(--clip-six);
+    transform: translate(0, 0);
+  }
+
+  55% {
+    clip-path: var(--clip-seven);
+    transform: translate(calc(var(--shimmy-distance) * 1%), 0);
+  }
+
+  60% {
+    clip-path: var(--clip-seven);
+    transform: translate(0, 0);
+  }
+
+  31%,
+  61%,
+  100% {
+    clip-path: var(--clip-four);
+    opacity: 0;
+  }
+}
+
+@keyframes cyberBtnGlitch {
+  0% {
+    clip-path: polygon(0 2%, 100% 2%, 100% 95%, 85% 95%, 0 70%);
+    transform: translate(-2px, 1px);
+  }
+
+  25% {
+    clip-path: polygon(0 44%, 100% 44%, 100% 54%, 85% 54%, 0 54%);
+    transform: translate(2px, -1px);
+  }
+
+  50% {
+    clip-path: polygon(0 63%, 100% 63%, 100% 80%, 85% 80%, 0 70%);
+    transform: translate(-1px, 2px);
+  }
+
+  75% {
+    clip-path: polygon(0 15%, 100% 15%, 100% 30%, 85% 30%, 0 25%);
+    transform: translate(1px, -1px);
+  }
+
+  100% {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 95% 0, 0 0);
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes cyberModalFlicker {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

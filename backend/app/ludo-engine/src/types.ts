@@ -1,5 +1,12 @@
 export type PlayerColor = 'red' | 'green' | 'yellow' | 'blue';
 export type PlayerStatus = 'active' | 'exited' | 'inactive' | 'disconnected';
+// Why a seat left. Every reason here marks the seat exited: a waiting-room leave is
+// a reconnect window, not a departure, so it never reaches this list. It lives
+// beside the seat because departSeat persists it there.
+export type DepartureReason =
+  | 'timeout' // grace window expired
+  | 'leave' // left a live game (socket leave_game, a tab-close prune, or a sign-out)
+  | 'end_game'; // End Game / Abort clicked: frees the seat
 export type TurnPhase = 'WAITING_FOR_ROLL' | 'WAITING_FOR_MOVE';
 // Clash QTE phases: flash, 3-2-1 countdown, then the press race.
 export type ClashPhase = 'announce' | 'countdown' | 'pressing';
@@ -13,6 +20,57 @@ export interface Piece {
   step: number; // -1=exited, 0=prison, 1-51=track, 52-56=home, 57=goal
   isInGoal?: boolean; // frontend-compatible: true when step === 57
   isInBase?: boolean; // frontend-compatible: true when step <= 0
+}
+
+// One line of the game's narrative, stored in the state so a rejoin rebuilds the
+// recon panel from the snapshot. Semantic, never rendered text: colours and values
+// only, so each client paints the line in whatever language it holds when it renders.
+export type LogKind =
+  | 'roll' // a seat rolled the die
+  | 'thirdSixForfeit' // the third 6 in a row forfeited the turn
+  | 'capturedPiece' // a landing sent one or more defenders home
+  | 'failcapturePiece' // a clash lost: the attacker went home instead
+  | 'wallBrokenBonusRoll' // the landing broke a wall and won the re-roll
+  | 'wallAttackFailed' // a clash lost against a wall
+  | 'bonusRollAgain' // a capture grants the same seat another roll
+  | 'wallBreakerSkipped' // the armed Wall Breaker exit was declined
+  | 'playerAborted'; // a seat aborted the game
+
+export interface LogEntry {
+  kind: LogKind;
+  at: number; // engine clock (ms), so lines that share a ply still order
+  color: PlayerColor; // the seat the line is about; the panel's dot colour
+  value?: number; // roll: the face
+  bonus?: boolean; // roll: the roll carried a bonus re-roll
+  victim?: PlayerColor; // capture/repulse: the defender's colour
+  wall?: boolean; // capture: the landing square stood two or more defenders
+}
+
+// The log is a panel, not an audit trail: it keeps the newest entries and drops the
+// rest, so a long game cannot grow the state snapshot without bound.
+export const LOG_CAP = 30;
+
+// One room chat line. A system line carries a locale `code` and no text; `seq` is the
+// room chat sequence, which is also the cut a block is stamped with.
+export interface ChatLine {
+  id: string; // `game:<gameId>:<seq>`, the React key and the dedupe
+  seq: number;
+  senderId: string; // '' on a system line
+  senderName: string; // display name, or the seat a system line is about
+  text: string; // '' on a system line
+  at: number; // engine clock (ms)
+  ch: string; // `game:<gameId>`
+  kind?: 'system'; // absent on a player's line
+  code?: 'left' | 'started'; // a system line's locale key, never prose
+}
+
+// One block, engine-stamped: the pair and the room chat sequence at the moment the
+// engine applied it. The cut is the sequence, never the backend's clock, because the
+// block is minted where the clocks differ and the sequence is minted here.
+export interface ChatBlock {
+  a: string; // the account that blocked
+  b: string; // the account it hid from
+  atSeq: number;
 }
 
 // Per-seat metadata for one player (human or bot) in a game.
@@ -35,29 +93,81 @@ export interface PlayerMeta {
   hasRolled: boolean; // rolled in the current turn phase
   consecutiveSixes: number; // 6-streak for the forfeit rule
   bonusRoll: boolean; // extra roll granted (6/capture)
+  // Last face this seat rolled. A rejoin renders MiniDie from it instead of guessing
+  // from currentTurn. Absent on older state.
+  lastRoll?: number | null;
   isFinished: boolean; // all four pieces home
   finishedAt?: string; // ISO time of finishing
+  // Why this seat left, written by departSeat on live-game paths. Absent while seated
+  // and on a waiting-room leave, which is a reconnect window.
+  departedReason?: DepartureReason;
   stats: {
     // per-game tallies for postgame scoring
     turns: number;
     captures: number;
     piecesInGoal: number;
-    // clash QTE tallies: drives the two clash achievements
-    clashDefends: number;
+    // Clash QTE tallies, split by the side this seat stood on and by the outcome.
+    // A seat attacks in one round and defends in the next, so the profile's "clash
+    // won" is `clashAttacksWon + clashDefendsWon` and "clash lost" is the other two.
+    clashDefendsWon: number;
     clashAttacksWon: number;
-    // Barrier Buster tallies: a clash won on a landing that stood a barrier
+    clashAttacksLost: number;
+    clashDefendsLost: number;
+    // Wall Breaker tallies: a clash chain won on a landing that stood a wall
     // (drives achTearDownThisWall). Absent on a state written before the token
-    // existed.
-    barrierBreaks: number;
+    // existed, and on one written before the rename that gave it this name.
+    clashWallBattlesWon: number;
+    // Three sixes in a row forfeit the turn (the classic rule): the only sixes
+    // number a match row prints, because the faces drawn are not stored.
+    threeSixes: number;
+    // Pieces this seat lost, however they went home: a plain capture, an
+    // intermediate clash round, a cleared wall or a repulsed attack of its own.
+    piecesLost: number;
+    // Landings that stood a wall (two or more defenders): `attacked` counts every
+    // one, `defended` the ones the wall survived.
+    clashWallsAttacked: number;
+    clashWallsDefended: number;
   };
-  // Barrier Buster arm switch, clash mode only. While on, this seat may attack a wall
+  // Wall Breaker arm switch, clash mode only. While on, this seat may attack a wall
   // and every such landing spends a token; while off the wall blocks. Never settable
   // with an empty hand, and cleared when the turn leaves. Absent reads as off.
-  barrierArmed?: boolean;
-  // Barrier Buster tokens in hand: STARTING_BUSTER_TOKENS at game start, one spent
+  wallBreakerArmed?: boolean;
+  // Wall Breaker tokens in hand: STARTING_WALL_BREAKER_TOKENS at game start, one spent
   // per token-bought exit, one earned per clash won against exactly one defender
-  // (see BARRIER_BUSTER_TOKEN_CAP). Absent reads as 0.
-  barrierTokens?: number;
+  // (see WALL_BREAKER_TOKEN_CAP). Absent reads as 0.
+  wallBreakerTokens?: number;
+  // Bot profile, rolled once at seat creation and read by decisions and clashes.
+  // `fastRate` and `slowRate` are clash speeds; the appetites price a wall break.
+  // All fields are absent on a human seat.
+  botFastRate?: number;
+  botSlowRate?: number;
+  botRiskLastToken?: number;
+  botRiskReserve?: number;
+  // Departure captured before parking zeroes the tallies and posted as this seat's row.
+  // Kept for retry; `submitted` is set only after a 2xx.
+  exitRecord?: ExitRecord;
+}
+
+// What the backend needs to write one abandoned row. `rank` is the room's player
+// count: a seat that left placed last, never first.
+export interface ExitRecord {
+  userId: string;
+  color: PlayerColor;
+  rank: number;
+  capturedAt: number; // engine clock (ms) at the departure: the row's end
+  turns: number;
+  captures: number;
+  piecesInGoal: number;
+  piecesLost: number;
+  threeSixes: number;
+  clashDefendsWon: number;
+  clashAttacksWon: number;
+  clashAttacksLost: number;
+  clashDefendsLost: number;
+  clashWallBattlesWon: number;
+  clashWallsAttacked: number;
+  clashWallsDefended: number;
+  submitted?: boolean;
 }
 
 // One live clash QTE. Deadlines are absolute, so a restarted engine can re-arm
@@ -65,8 +175,23 @@ export interface PlayerMeta {
 export interface ClashState {
   attacker: PlayerColor;
   defender: PlayerColor;
+  // The round's OPENING letter per side. A room with the mutator off (the default)
+  // has nothing else, so these stay the whole story there; a room with it on also
+  // carries `attackerKeys` / `defenderKeys`, whose element 0 is these.
   attackerKey: string; // key the attacker must mash
   defenderKey: string; // key the defender must mash
+  // Key-shift schedule: element i replaces i-1 at switchAt[i-1]; absent means the opening
+  // letter alone. Pads are separate and always written, one per schedule entry.
+  attackerKeys?: string[];
+  defenderKeys?: string[];
+  // The ordered 2x2 pads the client paints, one per schedule entry in read order.
+  // Optional only because a clash persisted before this deploy has none.
+  attackerPads?: string[][];
+  defenderPads?: string[][];
+  // The switch instants, absolute on the engine clock, first one at
+  // countdownDeadline + 2000..2500 and each next 800..1100 after the one before.
+  // Length equals the room's switch count (0, 1 or 2).
+  switchAt?: number[];
   target: number; // presses needed to win
   duration: number; // press window seconds (CLASH_PRESS_MS / 1000)
   startedAt: number;
@@ -77,21 +202,14 @@ export interface ClashState {
   attackerPresses: number;
   defenderPresses: number;
   lastPressAt?: Partial<Record<PlayerColor, number>>; // press-cap per side
-  // Clash chains: a wall of N defenders costs N rounds, one per defender. `round` is
-  // the round in progress and `totalRounds` the wall size when the attack began. A
-  // single defender is the R = 1 case, not a second path.
+  // Clash chain: a wall of N defenders costs N rounds. A single defender is R = 1.
   round?: number;
   totalRounds?: number;
 }
 
-// The Barrier Buster hand starts here: every seat is dealt this many tokens. A token
-// buys one landing on a barrier the roll reaches exactly.
-export const STARTING_BUSTER_TOKENS = 1;
-
-// The hand is capped here: the seed is one and a clash won against one defender pays
-// one back, so a seat banks at most three attempts. A won barrier never pays, so a
-// wall cannot feed the token that breaks walls.
-export const BARRIER_BUSTER_TOKEN_CAP = 3;
+// Wall Breaker deal and cap are shared tunables; other board numbers are topology.
+// Four pieces per seat, matching the `${color}-0` to `${color}-3` ids and four bays.
+export const PIECES_PER_PLAYER = 4;
 
 // A capture deferred until the clash resolves: the move is held here instead of
 // being applied at move time.
@@ -113,8 +231,15 @@ export interface PendingCapture {
   beatenDefenderIds?: PieceId[];
   // 1 when the landing square stood 2 or more defenders, else 0. Stamped at move time
   // because the wall is gone once the chain resolves; a won chain credits that many
-  // barrierBreaks. A lone defender pays nothing.
-  barrierBattles?: number;
+  // clashWallBattlesWon. A lone defender pays nothing.
+  wallBattles?: number;
+  // Letter each seat ended its last chain round on, so the next round opens on a new
+  // letter. Absent on older records, not on rooms without the mutator: `startClash`
+  // writes it whenever a pending capture exists.
+  lastKeys?: Partial<Record<PlayerColor, string>>;
+  // Pads already dealt in earlier rounds of this chain, per side. This is the only
+  // source of the adjacent-pad seam; the per-position cap is counted inside one round.
+  padHistory?: Partial<Record<PlayerColor, string[][]>>;
 }
 
 // What one round of a chain needs beyond the two colours: which round it is, how
@@ -133,13 +258,21 @@ export interface DisconnectState {
   reconnectDeadline: number;
 }
 
-// The three room rules as one object, in both directions of the wire: the host's
+// The five room rules as one object, in both directions of the wire: the host's
 // rules panel sends them and `modifiers_updated` broadcasts them, in the shape the
 // create body, match hash and full `state_update` all carry.
 export type RoomRules = {
   clashEnabled: boolean;
   noSafeZones: boolean;
   freeExit: boolean;
+  // Key-shift mutator: how many times the required letter changes mid-clash (0, 1
+  // or 2). Clamped at every boundary and forced to 0 whenever `clashEnabled` is
+  // false, so "the mutator is on but clash is off" cannot be stored or read.
+  clashKeyShift: 0 | 1 | 2;
+  // The attack animations, and the ONE gate on every act of the result card in every
+  // mode (25.7): a positive flag, ON only for a literal `true`, and independent of clash
+  // mode. No clamp (a boolean has no edges).
+  captureFx: boolean;
 };
 
 // The complete server-side state of one Ludo game, persisted to Redis.
@@ -166,14 +299,25 @@ export interface GameState {
   pauseTurnOwner?: PlayerColor; // whose turn it was when paused
   pausedReason?: string; // rationale for the pause (e.g. 'disconnect_grace')
   clash?: ClashState; // live clash QTE, absent when none is running
-  // The three room rules, frozen when the room is created (lobby.ts can still
-  // change them while it is WAITING), all phrased so that false is the standard
-  // game: clash in the QTE, star squares protecting, prison exits needing a 6.
+  // Five room rules frozen at creation; lobby.ts may change them while WAITING.
+  // False is the standard game: clash off, stars safe, prison exits need a 6.
   clashMode: boolean; // clash minigame on (false: capture applies immediately)
   noSafeZones: boolean; // true: hardcore mod, star squares capture-immune no more
   freeExit: boolean; // true: any roll leaves prison, and the first step out counts as part of the roll (exit lands on the roll)
+  // Key-shift mutator: 0, 1 or 2 switches of the required letter per clash. Always 0
+  // while clash mode is off, and the default for a state written before it existed.
+  clashKeyShift: 0 | 1 | 2;
+  // The attack animations: a positive flag, independent of clash mode, and the
+  // default (false) for a state written before it existed.
+  captureFx: boolean;
   pendingCapture?: PendingCapture; // capture held until the clash resolves
   resultCardUntil?: number; // input freeze while the clash result card shows
+  // Newest `LOG_CAP` narrative lines, written where frames are emitted so any reload,
+  // rejoin or restart rebuilds the panel from the snapshot.
+  log?: LogEntry[];
+  // Live block ledger, one entry per pair, stamped with the chat sequence it applied at.
+  // Read on every emit, replay and report; persisted so a redeploy keeps it.
+  blockedPairs?: ChatBlock[];
 }
 
 // The outcome of one applied move, recorded in history and broadcast to clients.
@@ -187,10 +331,18 @@ export interface MoveResult {
   to: number; // final step
   captured: boolean; // landed on an opponent piece
   capturedPieceIds?: PieceId[]; // Every opponent piece sent home from the landing square (a stacked block sends all of them back)
-  enteredHome: boolean; // moved into the home stretch
+  enteredHome: boolean; // moved into the home stretch (52-56)
+  // Landed on the goal square (57), the move the arrival celebration belongs to.
+  // Always false on a capture, since no opponent stands in a home lane.
+  reachedGoal: boolean;
   bonusRoll: boolean; // mover rolls again
   // Set only on a move that came out of a clash: who won the press race.
   clashOutcome?: 'attacker_won' | 'defender_won';
+  // Clash outcome detail: the defender's colour and the wall size. A repulse puts the
+  // attacker's id in `capturedPieceIds`, so the victim colour cannot be read from it.
+  defenderColor?: PlayerColor;
+  defenderCount?: number;
+  wallBroken?: boolean;
 }
 
 // A move the current player is allowed to make after a roll.
@@ -199,15 +351,18 @@ export interface LegalMove {
   from: number; // current step
   to: number; // destination step
   isCapture: boolean; // destination holds an opponent piece
-  isHomeEntry: boolean; // move enters the home stretch (52)
-  // How many defenders the capture sends home: 1 for a single piece, the barrier size
-  // (2-4) for a breakable barrier, 0 when nothing is captured. It is also the clash
+  isHomeEntry: boolean; // move enters the home stretch (52-56)
+  // True only on the move that lands the piece at the goal (57). The five-cell home
+  // stretch does not fire the arrival celebration; this flag is what the ramp means.
+  isGoalEntry: boolean;
+  // How many defenders the capture sends home: 1 for a single piece, the wall size
+  // (2-4) for a breakable wall, 0 when nothing is captured. It is also the clash
   // rounds the move costs. The bot ranks by it and the client labels "x N" from it.
   captureCount: number;
-  // True on the Barrier Buster variant of a prison exit: the move costs one token and
-  // lands on the barrier the roll reaches exactly, never a crossing. A piece is offered
+  // True on the Wall Breaker variant of a prison exit: the move costs one token and
+  // lands on the wall the roll reaches exactly, never a crossing. A piece is offered
   // at most one exit per roll. The engine keys the debit off this flag.
-  spendsBarrierToken?: boolean;
+  spendsWallBreakerToken?: boolean;
 }
 
 export interface MovePieceOutput {
@@ -220,16 +375,31 @@ export type GameEvent =
   | {
       type: 'dice_rolled';
       gameId: string;
+      // The seat that rolled. The engine advances the turn before emitting on a
+      // no-move roll or the third-six forfeit, so a client cannot read it off
+      // currentTurn; this is the truth the seat's die face is written from.
+      color: PlayerColor;
       value: number;
       legalMoves: LegalMove[];
       bonusRoll: boolean;
       currentTurn: PlayerColor;
       forfeited?: boolean;
+      // The lines this roll added to the log, so a live client never re-derives them.
+      log?: LogEntry[];
     }
-  | { type: 'piece_moved'; gameId: string; result: MoveResult }
+  // A settled move, plain or clash-resolved. Carries the seat that holds the turn after
+  // the outcome, so no client predicts the rotation; the engine has already advanced,
+  // returned it on a bonus roll, or left it on the winner.
+  | {
+      type: 'piece_moved';
+      gameId: string;
+      result: MoveResult;
+      currentTurn: PlayerColor;
+      log?: LogEntry[];
+    }
   // A held turn passed without a move: the armed exit was declined (Skip), so no
   // token was spent and the turn moves on. Carries the seat that takes over.
-  | { type: 'turn_skipped'; gameId: string; currentTurn: PlayerColor }
+  | { type: 'turn_skipped'; gameId: string; currentTurn: PlayerColor; log?: LogEntry[] }
   // The result card's hold ended: every participating client reported it was done, so
   // the engine shortened `resultCardUntil`. Clients clear the live clash on this frame;
   // the card itself is their own presentation clock.
@@ -238,7 +408,13 @@ export type GameEvent =
   | { type: 'game_started'; gameId: string }
   | { type: 'game_expired'; gameId: string }
   | { type: 'player_exited'; gameId: string; color: PlayerColor }
-  | { type: 'player_aborted'; gameId: string; color: PlayerColor; username: string }
+  | {
+      type: 'player_aborted';
+      gameId: string;
+      color: PlayerColor;
+      username: string;
+      log?: LogEntry[];
+    }
   | { type: 'player_disconnected'; gameId: string; color: PlayerColor }
   | { type: 'player_reconnected'; gameId: string; color: PlayerColor; displayName?: string }
   // Full-state frame: the engine changed something the event-specific payloads
@@ -249,6 +425,12 @@ export type GameEvent =
   | {
       type: 'lobby_update';
       gameId: string;
+      // The room's host account. A room fact, not a seat's: the board points its
+      // Abort at the host-only route with it.
+      hostId?: string;
+      // The room's own closing deadline while it sits below quorum, so a client that
+      // joins or reloads mid-window renders the remainder instead of nothing.
+      closesAt?: number;
       players: {
         userId: string;
         username: string;
@@ -262,6 +444,18 @@ export type GameEvent =
       gameId: string;
       attackerKey: string;
       defenderKey: string;
+      // Key-shift schedules for both seats, with absolute switch instants. Both arrays
+      // hold keyShift + 1 letters and the pads hold one entry each, even at keyShift 0;
+      // switchAt is empty when the mutator is off.
+      attackerKeys: string[];
+      defenderKeys: string[];
+      attackerPads: string[][];
+      defenderPads: string[][];
+      switchAt: number[];
+      keyShift: 0 | 1 | 2;
+      // Engine clock when the frame was built. The overlay offsets to server time, so a
+      // skewed client does not flip early; presses are still judged on the server clock.
+      serverNow: number;
       target: number;
       duration: number;
       attacker: PlayerColor;
@@ -288,9 +482,16 @@ export type GameEvent =
       pressDeadline: number;
     }
   | { type: 'clash_press'; gameId: string; color: PlayerColor; presses: number }
+  // The roller caught their spinning die. Cosmetic and seat-only: no face or landing can
+  // move, so there is no ack or reducer, and the client's acts are the whole frame.
+  | { type: 'dice_tapped'; gameId: string; color: PlayerColor }
   | {
       type: 'clash_result';
       gameId: string;
+      // Who attacked, independent of who won this round: it is what the client's
+      // result FX is picked from (a won single round, a won chain round, a broken
+      // wall, or the attacker behind the shield), so the card never has to infer it.
+      attacker: PlayerColor;
       winner: PlayerColor;
       loser: PlayerColor;
       winnerPresses: number;
@@ -313,7 +514,7 @@ export type GameEvent =
       remainingDefenderIds?: PieceId[];
     }
   // Host changed the room rules while the room was still waiting. One object in,
-  // one object out: the same three fields the panel sent, carrying what was
+  // one object out: the same four fields the panel sent, carrying what was
   // actually persisted, so the waiting room mirrors the room and never guesses.
   | {
       type: 'modifiers_updated';
@@ -321,4 +522,9 @@ export type GameEvent =
       clashEnabled: boolean;
       noSafeZones: boolean;
       freeExit: boolean;
-    };
+      clashKeyShift: 0 | 1 | 2;
+      captureFx: boolean;
+    }
+  // One line the engine wrote to the room channel. A player's line travels per socket,
+  // because a block must apply before a frame leaves. The wire frame is `chat:message`.
+  | { type: 'chat_message'; gameId: string; line: ChatLine };

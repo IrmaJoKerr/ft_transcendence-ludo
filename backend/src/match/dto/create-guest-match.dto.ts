@@ -18,6 +18,11 @@ const COLORS = ['blue', 'red', 'green', 'yellow'];
 // fails at the HTTP boundary before any Redis key is written. Deliberately absent:
 // `mode`, `playerCount`, `seatColors` and `gameId`.
 export class CreateGuestMatchDto {
+  // The guest's own corner, from the same palette a signed-in host uses. Required:
+  // the host picks in every mode, and no mode has a fallback colour.
+  @IsIn(COLORS)
+  hostColor!: string;
+
   // Required, not optional: a guest has no session to default against and a
   // bot-less "PvE" room is meaningless. 1-3 mirrors createMatch's PvE checks
   // (playerCount 2-4) and the four-colour seat table.
@@ -58,4 +63,19 @@ export class CreateGuestMatchDto {
   @IsOptional()
   @IsBoolean()
   freeExit?: boolean;
+
+  // The attack animations: a positive flag, ON only for a literal `true`,
+  // independent of clash mode.
+  @IsOptional()
+  @IsBoolean()
+  captureFx?: boolean;
+
+  // Key-shift mutator: 0 off, 1 or 2 switches. Validated here because this route
+  // takes a DTO class; the other create routes rely on room-rules.ts's clamp, which
+  // also forces 0 whenever clash mode is off.
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  clashKeyShift?: 0 | 1 | 2;
 }

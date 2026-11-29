@@ -5,6 +5,7 @@ import { PrismaClient } from '../generated/prisma/client';
 import type { GameType, PlayerColor } from '../generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { pairKey } from '../src/friends/friendship-pair';
+import { ratingDeltaFor } from '../src/common/scoring';
 
 loadEnv({ path: join(__dirname, '..', '..', '.env') });
 
@@ -14,6 +15,93 @@ const prisma = new PrismaClient({ adapter });
 const HOUR = 3600_000;
 const MINUTE = 60_000;
 const now = Date.now();
+
+// A demo match: one entry per seat, `uid` absent for a seat whose account is not in
+// this database (a skipped seat, exactly as the old seed skipped it).
+interface SeedMatch {
+  ago: number;
+  type: 'PVP' | 'PVE';
+  parts: Array<{
+    uid?: string;
+    c: 'RED' | 'GREEN' | 'YELLOW' | 'BLUE';
+    r: number;
+    cap: number;
+    goal: number;
+  }>;
+}
+
+// A seat's printable identity, for the row's participant snapshot.
+type SeatName = { username: string; displayName: string; avatarStyle: string };
+
+// One MatchHistory row per seat, shaped like postgame: tallies, rating delta and a
+// seat snapshot so the row needs no join. Derived game ids let a reseed replace its
+// own window instead of duplicating it.
+async function writeMatches(
+  matches: SeedMatch[],
+  durationMs: number,
+  names: Map<string, SeatName>,
+  gamePrefix: string,
+): Promise<void> {
+  const snapshotOf = (parts: SeedMatch['parts']) =>
+    parts
+      .filter((p) => p.uid)
+      .map((p) => {
+        const who = names.get(p.uid as string);
+        return {
+          username: who?.username ?? 'unknown',
+          displayName: who?.displayName ?? 'Unknown',
+          avatarStyle: who?.avatarStyle ?? null,
+          hasAvatarPhoto: false,
+          color: p.c,
+          rank: p.r,
+          isBot: false,
+        };
+      })
+      .sort((a, b) => a.rank - b.rank);
+
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    const seats = m.parts.filter((p) => p.uid);
+    const gameId = `${gamePrefix}${i}`;
+    const snapshot = snapshotOf(m.parts);
+    const playedAt = new Date(now - m.ago);
+
+    for (const p of seats) {
+      // The row's turn count and the pieces it lost, derived from the seat's own figures so
+      // the history card and the career totals below describe the same match: a seat takes
+      // a handful of turns plus the ones its captures and goals cost it, brings home what
+      // it brought home, and lost nothing if it won. The clash columns stay at their
+      // defaults (0) because these demo rooms predate the mutator — `gameModes` says so.
+      const totalTurns = 12 + 6 * p.cap + 4 * p.goal;
+      const piecesLost = p.r === 1 ? 0 : Math.max(0, 4 - p.goal);
+      await prisma.matchHistory.create({
+        data: {
+          user_id: p.uid as string,
+          game_id: gameId,
+          playedAt,
+          durationMs,
+          gameType: m.type as GameType,
+          // A standard room: the demo matches predate every mutator.
+          gameModes: {
+            clashEnabled: false,
+            noSafeZones: false,
+            freeExit: false,
+            clashKeyShift: 0,
+            playerCount: seats.length,
+          },
+          color: p.c as PlayerColor,
+          rank: p.r,
+          ratingDelta: ratingDeltaFor({ piecesInGoal: p.goal, rank: p.r, gameType: m.type }),
+          totalTurns,
+          totalCaptures: p.cap,
+          piecesInGoal: p.goal,
+          piecesLost,
+          participants: snapshot,
+        },
+      });
+    }
+  }
+}
 
 // Demo data for two accounts (harleyhxng, harleynghxedu): their stats,
 // achievements, match history, and friendships. Run manually with ts-node;
@@ -30,6 +118,19 @@ async function main() {
   const dave = await prisma.user.findUnique({ where: { username: 'Dave' } });
   const eve = await prisma.user.findUnique({ where: { username: 'Eve' } });
 
+  // Every seat a demo match can name, resolved once: a row's participant snapshot is
+  // then a map lookup instead of a query per seat.
+  const seatNames = new Map<string, SeatName>();
+  for (const u of [harleyhxng, harleynghxedu, alice, bob, carol, dave, eve]) {
+    if (u) {
+      seatNames.set(u.id, {
+        username: u.username,
+        displayName: u.displayName,
+        avatarStyle: u.avatarStyle,
+      });
+    }
+  }
+
   // ACCOUNT 1: harleyhxng (CYBER GRAND MASTER : #1 Top Apex Predator)
 
   if (harleyhxng) {
@@ -38,14 +139,22 @@ async function main() {
     const harleyhxngStats = {
       rating: 1450,
       highestRating: 1480,
+      gamesPlayed: 15,
       wins: 12,
       losses: 3,
       humanWins: 9,
       botWins: 3,
       winStreak: 5,
       bestWinStreak: 7,
-      disconnectCount: 0,
-      reconnectCount: 0,
+      // Lifetime counter sums, matching the 15 demo matches below (62 captures, 51
+      // pieces in goal): the card and the history then agree. The turns and the pieces
+      // lost are the same rows added up (784 / 5), and the streak is the whole window:
+      // fifteen PvP games in a row, which is what that counter counts.
+      totalCaptures: 62,
+      totalPiecesInGoal: 51,
+      totalTurns: 784,
+      totalPiecesLost: 5,
+      pvpGameStreak: 15,
     };
     const harleyhxngAchievement = {
       achFirstBlood: true,
@@ -63,7 +172,9 @@ async function main() {
       where: { id: harleyhxng.id },
       data: {
         displayName: 'Harley HX',
-        ...harleyhxngStats,
+        // The career is its own row, upserted so an account created before this seed
+        // ran still gets one.
+        stats: { upsert: { create: harleyhxngStats, update: harleyhxngStats } },
         achievement: {
           upsert: {
             create: { id: randomUUID(), ...harleyhxngAchievement },
@@ -73,17 +184,13 @@ async function main() {
       },
     });
 
-    // Remove old participations
-    const oldParts = await prisma.gameParticipant.findMany({
-      where: { user_id: harleyhxng.id },
-      select: { game_id: true },
-    });
-    if (oldParts.length > 0) {
-      await prisma.game.deleteMany({ where: { id: { in: oldParts.map((p) => p.game_id) } } });
-    }
+    // Replace this account's demo window. The match ids are derived from the account,
+    // so this delete takes every seat's row from the previous run with it.
+    const gamePrefix1 = `seed-${harleyhxng.id}-`;
+    await prisma.matchHistory.deleteMany({ where: { game_id: { startsWith: gamePrefix1 } } });
 
     // 15 matches (12 wins, 3 losses, 62 captures, 51 pieces in goal)
-    const matches1 = [
+    const matches1: SeedMatch[] = [
       {
         ago: 1 * HOUR,
         type: 'PVP',
@@ -213,33 +320,7 @@ async function main() {
       },
     ];
 
-    for (const m of matches1) {
-      await prisma.game.create({
-        data: {
-          id: randomUUID(),
-          startedAt: new Date(now - m.ago),
-          endedAt: new Date(now - m.ago + 18 * MINUTE),
-          status: 'COMPLETED',
-          gameType: m.type as GameType,
-          participants: {
-            create: m.parts.flatMap((p) =>
-              p.uid
-                ? [
-                    {
-                      id: randomUUID(),
-                      user_id: p.uid,
-                      color: p.c as PlayerColor,
-                      rank: p.r,
-                      piecesCaptured: p.cap,
-                      piecesInGoal: p.goal,
-                    },
-                  ]
-                : [],
-            ),
-          },
-        },
-      });
-    }
+    await writeMatches(matches1, 18 * MINUTE, seatNames, gamePrefix1);
 
     // Friendships for harleyhxng
     await prisma.friendship.deleteMany({
@@ -306,14 +387,21 @@ async function main() {
     const harleynghxeduStats = {
       rating: 1190,
       highestRating: 1240,
+      gamesPlayed: 7,
       wins: 4,
       losses: 3,
       humanWins: 3,
       botWins: 1,
       winStreak: 1,
       bestWinStreak: 3,
-      disconnectCount: 1,
-      reconnectCount: 1,
+      // Lifetime counter sums, matching the 7 demo matches below (23 captures, 20
+      // pieces in goal), plus the same two additions: the rows' turns and losses (306 /
+      // 7) and the seven-PvP-game streak the window is.
+      totalCaptures: 23,
+      totalPiecesInGoal: 20,
+      totalTurns: 306,
+      totalPiecesLost: 7,
+      pvpGameStreak: 7,
     };
     const harleynghxeduAchievement = {
       achFirstBlood: true,
@@ -326,7 +414,7 @@ async function main() {
       where: { id: harleynghxedu.id },
       data: {
         displayName: 'Harley NGHX',
-        ...harleynghxeduStats,
+        stats: { upsert: { create: harleynghxeduStats, update: harleynghxeduStats } },
         achievement: {
           upsert: {
             create: { id: randomUUID(), ...harleynghxeduAchievement },
@@ -336,17 +424,12 @@ async function main() {
       },
     });
 
-    // Remove old participations
-    const oldParts2 = await prisma.gameParticipant.findMany({
-      where: { user_id: harleynghxedu.id },
-      select: { game_id: true },
-    });
-    if (oldParts2.length > 0) {
-      await prisma.game.deleteMany({ where: { id: { in: oldParts2.map((p) => p.game_id) } } });
-    }
+    // Replace this account's demo window, exactly as account 1 does.
+    const gamePrefix2 = `seed-${harleynghxedu.id}-`;
+    await prisma.matchHistory.deleteMany({ where: { game_id: { startsWith: gamePrefix2 } } });
 
     // 7 matches (4 wins, 3 losses, 23 captures, 20 pieces in goal)
-    const matches2 = [
+    const matches2: SeedMatch[] = [
       {
         ago: 2 * HOUR,
         type: 'PVP',
@@ -407,33 +490,7 @@ async function main() {
       },
     ];
 
-    for (const m of matches2) {
-      await prisma.game.create({
-        data: {
-          id: randomUUID(),
-          startedAt: new Date(now - m.ago),
-          endedAt: new Date(now - m.ago + 16 * MINUTE),
-          status: 'COMPLETED',
-          gameType: m.type as GameType,
-          participants: {
-            create: m.parts.flatMap((p) =>
-              p.uid
-                ? [
-                    {
-                      id: randomUUID(),
-                      user_id: p.uid,
-                      color: p.c as PlayerColor,
-                      rank: p.r,
-                      piecesCaptured: p.cap,
-                      piecesInGoal: p.goal,
-                    },
-                  ]
-                : [],
-            ),
-          },
-        },
-      });
-    }
+    await writeMatches(matches2, 16 * MINUTE, seatNames, gamePrefix2);
 
     // Friendships for harleynghxedu
     await prisma.friendship.deleteMany({
