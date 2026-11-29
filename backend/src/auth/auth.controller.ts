@@ -44,7 +44,7 @@ const LAN_IP = process.env.LAN_IP?.trim();
 const HTTPS_PORT = process.env.HTTPS_PORT ?? '8443';
 
 // Public frontend URL for this request: tunnel, LAN, or localhost.
-// See docs/backend/backend-auth-module.md (Frontend URL resolution).
+// See docs/backend/Backend-auth-module.md (Frontend URL resolution).
 function frontendUrlFor(req: Request): string {
   const host = req.get('host') ?? '';
   if (isTunnelRequest(host)) return NGROK_FRONTEND_URL;
@@ -76,7 +76,7 @@ export class AuthController {
 
   // POST /verify-email: redeems a signup or email-change link. The token arrives
   // in the body, never the query string, so it cannot reach any log. The SPA maps
-  // `result` to a landing route: see docs/backend/backend-auth-module.md.
+  // `result` to a landing route: see docs/backend/Backend-auth-module.md.
   @Post('verify-email')
   @HttpCode(200)
   async verifyEmail(@Body() dto: VerifyEmailDto) {

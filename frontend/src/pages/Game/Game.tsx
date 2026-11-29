@@ -322,7 +322,7 @@ export function Game() {
     p.isBot ? avatarSeed(p.displayName ?? p.username) : p.username;
   // Maps the live roster to `LastResult.players`, carrying each seat's avatar
   // facts. A `winner` is recorded as four pieces because the view lags the winning
-  // move. Hotseat is described in docs/frontend/frontend-game-module.md.
+  // move. Hotseat is described in docs/frontend/Frontend-game-module.md.
   const toResultPlayers = (players: PlayerMeta[], winner?: PlayerColor): ResultPlayer[] => {
     const match = activeMatchRef.current;
     const me = userRef.current;

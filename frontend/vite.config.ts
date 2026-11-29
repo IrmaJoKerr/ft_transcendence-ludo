@@ -12,7 +12,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // publish.sh points these outside the bind-mounted /app to dodge a Docker
   // Desktop VirtioFS bug (-35 on zero-copy reads); unset they fall back to the
-  // normal in-project paths. See docs/architecture.md (SPA build handoff).
+  // normal in-project paths. See docs/Architecture.md (SPA build handoff).
   publicDir: process.env.BUILD_PUBLIC_DIR || 'public',
   build: {
     outDir: process.env.BUILD_OUT_DIR || 'dist',

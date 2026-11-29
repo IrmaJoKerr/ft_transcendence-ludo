@@ -1,4 +1,4 @@
-// The 15 visible achievements.
+// The 16 visible achievements.
 export const ACHIEVEMENTS_DEF = [
   {
     key: 'achFirstBlood',

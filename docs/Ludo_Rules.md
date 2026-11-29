@@ -1,7 +1,22 @@
 # RETRO LUDO '42: Full Ruleset
 
+This document describes the Ludo rules the engine enforces.
 
----
+## Table of Contents
+
+1. [The track length](#1-the-track-length-in-one-number-57)
+2. [Objective](#2-objective)
+3. [Setup](#3-setup)
+4. [Turn order](#4-turn-order)
+5. [Rolling and entering the board](#5-rolling-and-entering-the-board)
+6. [Movement and capturing](#6-movement-and-capturing)
+7. [Blocking (blockades)](#7-blocking-blockades)
+8. [Star spaces (safe zones)](#8-star-spaces-safe-zones)
+9. [Colored columns (home stretch)](#9-colored-columns-home-stretch)
+10. [Home triangle (the end)](#10-home-triangle-the-end)
+11. [Bonus rolls at a glance](#11-bonus-rolls-at-a-glance)
+12. [Quick reference](#12-quick-reference)
+
 ---
 
 
@@ -13,7 +28,7 @@ position to the final home triangle. This distance is split into two parts:
 - **52 spaces** to go once around the main board, and
 - **5 spaces** to go up your colored home column to the center.
 
-Each player has 4 pieces, so your goal is to get all 4 pieces to finish — a
+Each player has 4 pieces, so your goal is to get all 4 pieces to finish: a
 total of **228 moves** (57 × 4) is the fewest moves needed to win.
 
 But these numbers are the *fewest* moves. In a real game it usually takes much
@@ -63,8 +78,8 @@ puts their four pieces in their matching Starting Area.
 ## 4. Turn Order
 
 Players take turns **clockwise**: blue → red → green → yellow, skipping any corner that holds no
-seat. Seat position does not enter into it — the colour a player claimed decides when they move, and
-a colour nobody picked simply never appears. On your turn you roll the die once.
+seat. Seat position does not enter into it: the colour a player claimed decides when they move, and
+a colour nobody picked never appears. On your turn you roll the die once.
 
 
 ---
@@ -79,7 +94,7 @@ Pieces start locked in the Starting Area (the **Prison**). To get a piece out
 onto the track you **must roll a 6**.
 
 > ⚙️ How it works: when you roll a 6 to leave Prison, your piece lands on
-> **your start space** (your own ★). The 6 is used up to get out — the other
+> **your start space** (your own ★). The 6 is used up to get out: the other
 > 5 steps are **not** used. Your next roll moves the piece 1–6 spaces like
 > normal.
 
@@ -122,8 +137,7 @@ If your piece lands on a space with an **opponent's piece**, you **capture**
 it: it goes back to their Starting Area (Prison), and **you get a bonus roll**.
 
 Captures only happen on the **main track (steps 1–51)**. Pieces in the home
-column and on star spaces are safe (see below). If you capture a **stack** of
-same-color pieces, the whole stack goes home at once.
+column and on star spaces are safe (see below). A stack of two or more same-color pieces is a blockade in normal play, so it cannot be captured as one piece.
 
 ```mermaid
 flowchart TD
@@ -138,13 +152,11 @@ flowchart TD
     F --> H
 ```
 
-The flow above is the standard room. Three room rules change it, and each has a page in the in-game
-rules deck:
+The flow above is the standard room. Three room rules and the Wall Breaker change it, and each has a page in the in-game rules deck:
 
-- **Clash mode** turns every capture into the QTE: the attacker and the defender race for the press
+- **Clash mode** turns every capture into a quick-time event (QTE): the attacker and the defender race for the press
   target, and the loser goes to prison, the attacker included. A wall is one clash per defender.
-- **Hardcore** removes the star shield, so a star space no longer protects a piece or lets a stack share
-  it.
+- **Hardcore** removes the star shield, so a star space does not protect a piece and does not allow a stack to share it.
 - **Free exit** opens the prison on any roll: the exit is an ordinary move that LANDS on the step rolled.
 - **The Wall Breaker** is the one way to fight a wall: one token per seat, and the roll must LAND the
   piece exactly on the wall's square. The seat arms the switch first (`arm_wall_breaker`), a wall anywhere
@@ -159,6 +171,7 @@ roll has to place the attacker on the target's square.
 ---
 
 
+<a id="7-blocking-blockades"></a>
 ## 7. 🚧 Blocking (Blockades)
 
 This is the best trick for defending your position. It lets you *guard* by
@@ -180,7 +193,7 @@ Blockade formed — two RED pieces stacked on one track square:
 ```
 
 > ✅ You can make one by moving a second piece onto a space your own piece
-> already sits on. This is allowed — your own pieces never block *you*.
+> already sits on. This is allowed: your own pieces never block *you*.
 
 ### What a blockade does
 
@@ -230,15 +243,15 @@ Blockade blocks a landing:
   can't stop or capture.
 - **Mid game:** put a blockade on a busy part of the track to slow down an
   opponent who is about to pass you.
-- **⚠️ Careful:** a blockade is very strong, but it also means two of your
-  pieces are stuck together instead of covering more ground — and a blockade
-  at your own home-column entry can slow down *your* other pieces behind it.
+- **⚠️ Careful:** a blockade is strong, but it also means two of your
+  pieces are stuck together instead of covering more ground.
 
 
 ---
 ---
 
 
+<a id="8-star-spaces-safe-zones"></a>
 ## 8. ⭐ Star Spaces (Safe Zones)
 
 There are **eight** star spaces on the main track, at these shared track
@@ -252,7 +265,7 @@ Each player's **start space is one of these** (that's why your start space has
 a star). Rules for star spaces:
 
 1. **Pieces on a star space cannot be captured.** If an opponent lands on your
-   piece here, you both just **share the space**.
+   piece here, you both **share the space**.
 2. **Blockades cannot be made on star spaces** to stop others landing there.
 3. They are the only squares where pieces of *different* colors can share a
    square.
@@ -275,14 +288,14 @@ Safe space — sharing is allowed:
 ---
 
 
+<a id="9-colored-columns-home-stretch"></a>
 ## 9. 🎨 Colored Columns (Home Stretch)
 
 - **What it is:** a vertical row of **5 colored spaces** matching your piece's
   color, leading straight to the center (steps 52–56).
 - **Who can enter:** only pieces of the matching color. Opponents cannot enter
   your colored column, so your pieces are **100% safe from capture** here.
-- **Blockades:** allowed inside your own column — good for slowing down your
-  own pieces behind if you need to (opponents can't reach them anyway).
+- **Blockades:** not allowed inside your own column. A stack there is safe, but it does not block movement.
 
 ```
 Home stretch — only the owner can enter:
@@ -300,6 +313,7 @@ Home stretch — only the owner can enter:
 ---
 
 
+<a id="10-home-triangle-the-end"></a>
 ## 10. 🏠 Home Triangle (The End)
 
 - **What it is:** the large colored triangle in the exact center of the board
@@ -307,7 +321,7 @@ Home stretch — only the owner can enter:
 - **How to enter:** you must roll the **exact number** needed to land on it.
   If your piece is 3 spaces away, you must roll exactly a 3. Rolling a 4 or 5
   means that piece cannot move and your turn passes.
-- **Once inside:** the piece **stays there forever** — it can never be captured
+- **Once inside:** the piece **stays there forever**: it can never be captured
   or moved again. Get all 4 pieces here to win.
 
 ```
@@ -333,8 +347,8 @@ Exact roll needed:
 |-----------|--------------------------|
 | Roll a 6 (1st or 2nd in a row) | ✅ Yes |
 | Capture an opponent's piece | ✅ Yes |
-| Roll a third 6 in a row | ❌ No — you lose your turn |
-| Normal move (no 6, no capture) | ❌ No — turn ends |
+| Roll a third 6 in a row | ❌ No: you lose your turn |
+| Normal move (no 6, no capture) | ❌ No: turn ends |
 | No piece can move | Turn passes on its own (a 6 still gives another roll) |
 
 
@@ -352,6 +366,6 @@ Exact roll needed:
 | Three 6s in a row | You lose your turn |
 | Capture | Land on an opponent (main track, not a star) → they go home, you roll again |
 | Blockade | 2+ of your pieces on one track square → opponents can't pass or land |
-| Star spaces | Positions 1, 9, 14, 22, 27, 35, 40, 48 — safe, shareable, no blockades |
-| Home column | Only your color — safe from capture |
+| Star spaces | Positions 1, 9, 14, 22, 27, 35, 40, 48: safe, shareable, no blockades |
+| Home column | Only your color: safe from capture |
 | Home triangle | Exact roll needed to enter |

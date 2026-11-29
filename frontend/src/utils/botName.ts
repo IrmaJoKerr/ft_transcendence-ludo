@@ -48,7 +48,7 @@ export function localizedBotName(
 
 // Locale-independent DiceBear seed: a bot seeds from its assistant name so it keeps one
 // avatar everywhere; a local pilot seeds from its full `player-<color>` id. See
-// docs/frontend/frontend-i18n-utilities-system.md.
+// docs/frontend/Frontend-i18n-utilities-system.md.
 export function avatarSeed(name?: string): string {
   const m = (name ?? '').match(PILOT_ID);
   if (!m) return name ?? '';

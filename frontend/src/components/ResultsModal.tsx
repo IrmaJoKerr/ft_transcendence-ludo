@@ -229,7 +229,7 @@ export function ResultsModal({
                             // name: one bot keeps one avatar in the lobby and the arena.
                             username={avatarSeed(p.username)}
                             // Seat facts from the engine's roster; our own seat uses the store's
-                            // live /me values. See docs/frontend/frontend-results-module.md.
+                            // live /me values. See docs/frontend/Frontend-results-module.md.
                             userId={mySeat ? user.id : p.userId}
                             isBot={p.isBot}
                             hasAvatarPhoto={

@@ -14,7 +14,7 @@ for v in DATABASE_URL JWT_SECRET ENGINE_JWT_SECRET OAUTH_STATE_SECRET ENGINE_API
 done
 
 # Initialize database schema with Prisma db push (no migration history: see
-# docs/architecture.md). No --accept-data-loss: a change that would drop or
+# docs/Architecture.md). No --accept-data-loss: a change that would drop or
 # narrow a column fails here instead of destroying data unattended.
 echo "🔧 Pushing Prisma schema to database..."
 npx prisma db push
