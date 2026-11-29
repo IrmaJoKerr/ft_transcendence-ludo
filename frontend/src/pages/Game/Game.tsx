@@ -1372,6 +1372,23 @@ export function Game() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // ESC opens the abort confirmation, the shortcut the button advertises. A dialog
+  // already on screen owns the key, so one press dismisses that layer instead of
+  // stacking the abort card over it; a finished game has nothing left to abort.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || !activeMatch || isGameEnded || isAbortModalOpen) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
+        return;
+      if (document.querySelector('[data-modal-state], [role="dialog"]')) return;
+      e.preventDefault();
+      setIsAbortModalOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeMatch, isAbortModalOpen, isGameEnded]);
+
   // Clear the timers of the roll in flight. The landing and the "the server never
   // answered" guard never need to run together, so one helper covers both.
   const clearRollTimers = () => {
