@@ -27,7 +27,7 @@ import {
 // MEET THE SQUADS: four squads a decade, drawn in the colours they play.
 
 // The colour word, then the colour's own separator, then the nickname
-//  (`RED — CREAM PLATE CREW`), the rule the board's prison labels already follow. The
+//  (`RED — GOLD PLATE CREW`), the rule the board's prison labels already follow. The
 //  separator lives here rather than in the locale: it is punctuation, not a word.
 const NICK_SEPARATOR = ' — ';
 

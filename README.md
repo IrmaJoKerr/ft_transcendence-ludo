@@ -55,12 +55,13 @@ achievement system, and the whole interface is available in multiple languages.
   (bots and room rules, nothing else) and a server-hosted room with no account, no session
   and no saved result
 - **Clash mode (quick-time event, QTE)**: with the rule on, an attack is not decided on the board: the
-  defender and the attacker race to mash a key, and the loser goes to prison (even the
-  attacker). Played with a keyboard or, on a tablet, by tapping the circle holding your
+  defender and the attacker race to press their key repeatedly, and the loser returns to the Starting
+  Area (even the attacker). Played with a keyboard or, on a tablet, by tapping the circle holding your
   key: same server timeline either way, and landscape only on touch
-- **Room rules**: the host sets the three rules per room: clash mode, no safe zones
-  (hardcore) and free exit (any roll leaves prison). A standard room is clash off, free
-  exit off, safe zones on
+- **Room rules**: the host sets clash mode and its optional letter shifts, no safe zones
+  (hardcore), free exit (any roll leaves the Starting Area), and game animations. Wall
+  Breaker tokens are part of Clash Mode. A standard room has clash off, free exit off,
+  safe zones on, and animations on
 - **Real-time play**: WebSocket transport with live board updates, presence, and reconnect
 - **User management**: profiles, avatars, friends, live online status
 - **Authentication**: local accounts, OAuth 2.0 sign-in (Google, GitHub, 42), email verification, and two-factor authentication (2FA, email code)
@@ -373,7 +374,7 @@ Automated checks cover the TypeScript builds and focused engine and frontend scr
 
 ### Assorted References
 
-- Ludo rules: [docs/Ludo_Rules.md](docs/Ludo_Rules.md): the full ruleset the engine enforces (57-step piece journey, star squares, blockades, captures, exact-count home entry)
+- Ludo rules: [docs/Ludo_Rules.md](docs/Ludo_Rules.md): the full ruleset the engine enforces (57-step piece journey, star squares, blockades, captures, exact-count home entry, Clash Mode, and room mutations)
 - Ludo background: [Wikipedia: Ludo](https://en.wikipedia.org/wiki/Ludo)
 - File signatures: [Wikipedia: List of file signatures](https://en.wikipedia.org/wiki/List_of_file_signatures): the magic-byte values used for checking uploaded avatar images
 - React: [react.dev](https://react.dev)

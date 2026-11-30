@@ -14,6 +14,9 @@ export type PieceRole =
   | 'pop'
   | 'ink'
   | 'cream'
+  // The 1970s red squad's anodised faceplate. A separate role, not a recoloured
+  // `cream`: the 80s set still uses cream for faces and highlights.
+  | 'gold'
   | 'white'
   // The 80s set's one face paint. Hue-independent, like the creams: a face is a
   //  face on every seat, and the four teams are four characters, not four hues.

@@ -25,7 +25,8 @@ export const ms = {
     AUTH_EMAIL_TAKEN: 'E-mel sudah didaftarkan. Gunakan e-mel lain',
     AUTH_EMAIL_SEND_FAILED: 'E-mel tidak dapat dihantar: cuba lagi kemudian',
     AUTH_INVALID_CREDENTIALS: 'Nama pengguna, e-mel, atau kata laluan tidak sah',
-    AUTH_EMAIL_NOT_VERIFIED: 'Sahkan alamat e-mel anda sebelum log masuk. Buka pautan yang kami hantar semasa anda mendaftar.',
+    AUTH_EMAIL_NOT_VERIFIED:
+      'Sahkan alamat e-mel anda sebelum log masuk. Buka pautan yang kami hantar semasa anda mendaftar.',
     AUTH_RESET_LINK_INVALID: 'Pautan tetapan semula ini tidak sah atau telah tamat tempoh',
     AUTH_CODE_INVALID: 'Kod tidak sah atau telah tamat tempoh',
     AUTH_CODE_EXPIRED: 'Kod ini telah tamat tempoh: log masuk semula untuk kod baharu.',
@@ -95,7 +96,8 @@ export const ms = {
     MATCH_PVP_ONLY_JOIN: 'Hanya bilik PvP boleh disertai',
     MATCH_ROOM_FULL: 'Bilik penuh',
     MATCH_NOT_PLAYER: 'Anda bukan pemain dalam permainan ini',
-    MATCH_ALREADY_SEATED: 'Anda sudah menduduki tempat dalam sesuatu permainan. Kembali ke sana, atau klik Batal untuk keluar sebelum mencipta atau menyertai permainan lain.',
+    MATCH_ALREADY_SEATED:
+      'Anda sudah menduduki tempat dalam sesuatu permainan. Kembali ke sana, atau klik Batal untuk keluar sebelum mencipta atau menyertai permainan lain.',
     MATCH_HOST_ONLY: 'Hanya hos boleh menutup bilik',
     MATCH_SEAT_EXPIRED: 'Tempat anda dalam permainan ini sudah hilang dan tidak dapat dipulihkan',
     MATCH_PVP_ONLY_INVITE: 'Hanya bilik PvP boleh dijemput',
@@ -105,7 +107,8 @@ export const ms = {
     LOBBY_NOT_WAITING: 'Permainan tidak lagi menerima perubahan warna selepas bermula',
     MODIFIERS_HOST_ONLY: 'Hanya hos boleh menukar peraturan permainan',
     INVALID_COLOR: 'Warna tidak sah. Hanya merah, kuning, biru dan hijau.',
-    VALIDATION_USERNAME_FORMAT: 'Nama pengguna mesti 3-20 aksara: huruf, nombor, garis bawah sahaja',
+    VALIDATION_USERNAME_FORMAT:
+      'Nama pengguna mesti 3-20 aksara: huruf, nombor, garis bawah sahaja',
     VALIDATION_CODE_FORMAT: 'Kod mesti 6 digit',
     VALIDATION_DISPLAY_NAME_LENGTH: 'Nama paparan mesti 1-30 aksara',
     VALIDATION_DISPLAY_NAME_CHARS:
@@ -130,7 +133,8 @@ export const ms = {
     newBadge: 'BAHARU',
     enterLobbyTooltip: 'Klik atau tekan Space untuk masuk Lobi Ludo',
     pendingRequestsTooltip: 'PERMINTAAN RAKAN MENUNGGU: {{count}} (KLIK UNTUK SEMAK)',
-    footerLegal: "© 1942-2026 LUDO RETRO '42 // 42KL // HAK CIPTA TERPELIHARA // WEB AUDIO & CANV-ARCADE",
+    footerLegal:
+      "© 1942-2026 LUDO RETRO '42 // 42KL // HAK CIPTA TERPELIHARA // WEB AUDIO & CANV-ARCADE",
     greeting: 'Selamat datang, Ketua Skuad {{name}}',
   },
   dashboard: {
@@ -154,7 +158,7 @@ export const ms = {
     achWorldChampionDesc: 'Raih 15 kemenangan pertempuran',
     achLoveTheMachine: 'Sayangkan Mesin',
     achLoveTheMachineDesc: 'Main 3 perlawanan PvE berturut-turut (sebarang keputusan)',
-    'achft_Transcendence': 'FT Transcendence',
+    achft_Transcendence: 'FT Transcendence',
     achft_TranscendenceDesc: 'Menang 10 perlawanan PvP manusia',
     achUnstoppable: 'Tidak Terhenti',
     achUnstoppableDesc: 'Tangkap 3 buah dalam satu perlawanan',
@@ -163,7 +167,8 @@ export const ms = {
     achSteadyDefender: 'Pertahanan Tabah',
     achSteadyDefenderDesc: 'Pertahankan 2 pertembungan dalam satu perlawanan mod-pertembungan',
     achMercilessAttacker: 'Penyerang Tanpa Belas',
-    achMercilessAttackerDesc: 'Menang 2 pertembungan sebagai penyerang dalam satu perlawanan mod-pertembungan',
+    achMercilessAttackerDesc:
+      'Menang 2 pertembungan sebagai penyerang dalam satu perlawanan mod-pertembungan',
     achTearDownThisWall: 'Runtuhkan Tembok Ini',
     achTearDownThisWallDesc:
       'Encik Gorbachev, runtuhkan tembok ini! — pecahkan 2 tembok dalam satu perlawanan mod-pertembungan',
@@ -289,7 +294,8 @@ export const ms = {
     offerJoin: 'SERTAI',
     scanningFrequencies: 'MENGIMBAS FREKUENSI & ISYARAT LANGSUNG...',
     noMatchingFriends: 'TIADA OPERATIF MEMADANI "{{query}}".',
-    noFriendsTransmitPrompt: 'TIADA OPERATIF BERSEKUTU DITEMUI. HANTAR PERMINTAAN DI SEBELAH KANAN!',
+    noFriendsTransmitPrompt:
+      'TIADA OPERATIF BERSEKUTU DITEMUI. HANTAR PERMINTAAN DI SEBELAH KANAN!',
     challengeBtn: 'CABAR',
     invitingBtnState: 'MENJEMPUT...',
     removeComradeBtn: 'BUANG',
@@ -345,7 +351,7 @@ export const ms = {
     ratingDeltaHint: 'Perubahan rating daripada perlawanan berperingkat terakhir anda',
     flightLogsTab: 'LOG ARENA',
     achievementsTab: 'PENCAPAIAN ({{unlocked}}/{{total}})',
-    retroLudoTelemetry: 'TELEMETRI LUDO RETRO \'42',
+    retroLudoTelemetry: "TELEMETRI LUDO RETRO '42",
     synchronizedPercent: 'DISENKRONISASIKAN {{percent}}%',
     noCombatFlightRecords: 'TIADA REKOD ARENA PERTEMPURAN DALAM ARKIB KETUA SKUAD.',
     badgeWinText: 'MENANG',
@@ -387,7 +393,8 @@ export const ms = {
     noFreeColors: 'Tiada lagi warna tersedia dalam bilik ini',
     turnOrderByColor: 'Susunan giliran mengikut warna',
     createFailed: 'Gagal mencipta perlawanan',
-    activeGameLockError: 'Anda sudah mempunyai permainan aktif. Keluar dahulu sebelum memulakan yang baharu',
+    activeGameLockError:
+      'Anda sudah mempunyai permainan aktif. Keluar dahulu sebelum memulakan yang baharu',
     activeGameLockLabel: '// HABISKAN ATAU KELUAR PERMAINAN AKTIF //',
     activeGameLockTooltip: 'Keluar dari permainan aktif untuk melancarkan yang lain',
     colorPiece: 'Buah {{color}}',
@@ -422,7 +429,8 @@ export const ms = {
     winConditionLabel: '// SYARAT KEMENANGAN:',
     fourPiecesInGoal: '4 BUAH DI MATLAMAT',
     allSystemsPassed: '>>> SISTEM ARENA SEDIA. PERTEMPURAN DIBENARKAN <<<',
-    assignAtLeastOne: '>>> TETAPKAN SEKURANG-KURANGNYA 1 BOT/KETUA SKUAD UNTUK MEMULAKAN PERLAWANAN <<<',
+    assignAtLeastOne:
+      '>>> TETAPKAN SEKURANG-KURANGNYA 1 BOT/KETUA SKUAD UNTUK MEMULAKAN PERLAWANAN <<<',
     initializingArena: '// MEMULAKAN ARENA...',
     launchArenaMatch: '// LANCARKAN PERLAWANAN ARENA //',
     addPlayerToStart: '// TAMBAH KETUA SKUAD UNTUK MULA //',
@@ -490,7 +498,8 @@ export const ms = {
     slotTitle: 'KOM DISULITKAN',
     openHint: 'BUKA ⤢',
     emptyTitle: 'TIADA TRANSMISI',
-    emptyDesc: 'Hanya ketua skuad dalam bilik ini membaca saluran ini. Ia disimpan dengan perlawanan.',
+    emptyDesc:
+      'Hanya ketua skuad dalam bilik ini membaca saluran ini. Ia disimpan dengan perlawanan.',
     placeholder: 'HANTAR MESEJ',
     inputLabel: 'Mesej untuk bilik ini',
     inviteTitle: 'KOM JEMPUTAN',
@@ -529,8 +538,10 @@ export const ms = {
     rejoinBtn: 'Sertai Semula',
     joinBtn: 'Sertai',
     fullBtn: 'Penuh',
-    createRoomWhileActiveError: 'Ralat: Tidak boleh mencipta bilik baharu semasa bilik sedia ada masih aktif',
-    activeGameLockError: 'Anda sudah mempunyai permainan aktif. Keluar dahulu sebelum menyertai bilik lain',
+    createRoomWhileActiveError:
+      'Ralat: Tidak boleh mencipta bilik baharu semasa bilik sedia ada masih aktif',
+    activeGameLockError:
+      'Anda sudah mempunyai permainan aktif. Keluar dahulu sebelum menyertai bilik lain',
     activeGameLockTooltip: 'Keluar dari permainan aktif untuk mencipta atau menyertai bilik lain',
   },
   game: {
@@ -613,7 +624,7 @@ export const ms = {
     wallBreakerArmedCaption: 'DIARMKAN',
     wallBreakerActionTitle: 'Gunakan satu token: keluar ini menentang tembok yang dipijak gulingan',
     wallBreakerActionArmedTitle:
-      'Diarmkan: ketik keluar penjara untuk menentang tembok, atau tekan lagi untuk batal',
+      'Diarmkan: ketik pintu keluar kawasan permulaan untuk menentang tembok, atau tekan lagi untuk batal',
     skipWallBreakBtn: 'LANGKAU PECAH TEMBOK',
     skipWallBreakTitle: 'Langkau pemecahan tembok: simpan token dan langkau giliran',
     skipWallBreakDisabledTitle: 'Tiada apa untuk dilangkau: tiada serangan tembok menahan giliran',
@@ -630,7 +641,7 @@ export const ms = {
     noSafeZones: 'Tanpa Zon Selamat',
     noSafeZonesDesc: 'Tiada zon selamat.',
     freeExit: 'Keluar Bebas',
-    freeExitDesc: 'Sebarang guling membebaskan penjara, bukan hanya 6',
+    freeExitDesc: 'Sebarang guling membolehkan buah keluar dari kawasan permulaan, bukan hanya 6',
     captureFx: 'Animasi Permainan',
     captureFxDesc: 'Mainkan sinematik serangan, pertarungan dan gol',
     // Mutator pertukaran huruf. "Huruf", bukan "kekunci": pada tablet memang tiada
@@ -678,7 +689,7 @@ export const ms = {
       'Clash memerlukan mod landskap. Putarkan peranti anda — perlumbaan tetap bermula, jadi cepat.',
   },
   results: {
-    matchInvoiceTitle: 'INVOIS PERLAWANAN LUDO RETRO \'42',
+    matchInvoiceTitle: "INVOIS PERLAWANAN LUDO RETRO '42",
     outcomeLabel: 'Keputusan',
     modeLabel: 'Mod',
     championLabel: 'Juara',
@@ -716,12 +727,16 @@ export const ms = {
     resendVerification: 'Hantar semula e-mel pengesahan',
     resendSent: 'E-mel pengesahan dihantar.',
     passwordUpdatedNotice: 'Kata laluan dikemas kini: log masuk dengan kata laluan baharu anda.',
-    errorNoVerifiedEmail: 'Akaun penyedia itu tiada e-mel disahkan, jadi kami tidak dapat menghantar kod log masuk.',
-    errorInvalidVerificationLink: 'Pautan pengesahan itu tidak sah atau telah tamat tempoh. Daftar semula untuk mendapatkan yang baharu.',
-    errorEmailInUseOAuth: 'E-mel ini sudah digunakan. Gunakan e-mel lain atau log masuk menggunakan kaedah yang sama dengan akaun ini dicipta.',
+    errorNoVerifiedEmail:
+      'Akaun penyedia itu tiada e-mel disahkan, jadi kami tidak dapat menghantar kod log masuk.',
+    errorInvalidVerificationLink:
+      'Pautan pengesahan itu tidak sah atau telah tamat tempoh. Daftar semula untuk mendapatkan yang baharu.',
+    errorEmailInUseOAuth:
+      'E-mel ini sudah digunakan. Gunakan e-mel lain atau log masuk menggunakan kaedah yang sama dengan akaun ini dicipta.',
     errorAccessDenied: 'Pengesahan dibatalkan atau akses ditolak.',
     errorOAuthFailed: 'Pengesahan dengan penyedia perkhidmatan gagal. Sila cuba lagi.',
-    errorAddEmail2FA: 'Akaun anda belum mempunyai e-mel: tambah satu dalam Edit Profil sebelum mendayakan pengesahan dua faktor.',
+    errorAddEmail2FA:
+      'Akaun anda belum mempunyai e-mel: tambah satu dalam Edit Profil sebelum mendayakan pengesahan dua faktor.',
     identifierPlaceholder: 'NightRook atau anda@parlor.gg',
     enteringBtn: 'Memasuki…',
     orContinueWith: 'ATAU TERUSKAN DENGAN',
@@ -732,7 +747,8 @@ export const ms = {
     checkInboxTag: 'SEMAK PETI MASUK ANDA',
     checkInboxTitle: 'Semak peti masuk anda',
     verificationSentPrefix: 'Kami menghantar pautan pengesahan ke',
-    verificationSentSuffix: 'Buka pautan itu untuk mengaktifkan tempat anda, kemudian log masuk. Pautan tamat tempoh dalam 24 jam.',
+    verificationSentSuffix:
+      'Buka pautan itu untuk mengaktifkan tempat anda, kemudian log masuk. Pautan tamat tempoh dalam 24 jam.',
     doneVerifying: 'Selesai mengesahkan?',
     signInLink: 'Log masuk',
     createSeatTitle: 'Cipta tempat anda',
@@ -761,7 +777,8 @@ export const ms = {
     rememberedIt: 'Sudah ingat?',
     backToSignIn: 'Kembali ke log masuk',
     resetSentPrefix: 'Jika',
-    resetSentSuffix: 'tergolong dalam sesuatu akaun, kami telah menghantar pautan tetapan semula kata laluan. Ia tamat tempoh dalam 1 jam dan hanya boleh digunakan sekali.',
+    resetSentSuffix:
+      'tergolong dalam sesuatu akaun, kami telah menghantar pautan tetapan semula kata laluan. Ia tamat tempoh dalam 1 jam dan hanya boleh digunakan sekali.',
     linkProblemTag: 'MASALAH PAUTAN',
     invalidLinkTitle: 'Pautan tetapan semula tidak sah',
     invalidLinkDesc: 'Pautan ini kehilangan tokennya. Minta yang baharu dan cuba lagi.',
@@ -806,7 +823,8 @@ export const ms = {
     remove: 'Buang',
     save: 'Simpan',
     saving: 'Menyimpan…',
-    emailChangePending: 'E-mel pengesahan dihantar: buka pautan dalam peti masuk baharu anda untuk menyelesaikan pertukaran.',
+    emailChangePending:
+      'E-mel pengesahan dihantar: buka pautan dalam peti masuk baharu anda untuk menyelesaikan pertukaran.',
     emailChangePendingTo: 'Menunggu pengesahan: {{email}}',
     emailInvalid: 'Masukkan alamat e-mel yang sah.',
     resend: 'Hantar semula',
@@ -814,18 +832,23 @@ export const ms = {
     emailPasswordRequired: 'Masukkan kata laluan semasa anda untuk menukar e-mel.',
     passwordConfirmRequired: 'Masukkan kata laluan semasa anda untuk mengesahkan perubahan ini.',
     emailSetPasswordFirst: 'Tetapkan kata laluan sebelum menukar e-mel anda.',
-    emailChangeSeparateSave: 'Tetapkan kata laluan anda dahulu (Simpan), kemudian tukar e-mel anda.',
+    emailChangeSeparateSave:
+      'Tetapkan kata laluan anda dahulu (Simpan), kemudian tukar e-mel anda.',
     emailChangedNotice: 'E-mel dikemas kini.',
     genericError: 'Ralat berlaku.',
     deleteAccountBtn: 'PADAM AKAUN',
     deleteAccountTitle: 'PADAM AKAUN',
-    deleteAccountWarning: 'Semua data anda (profil, sejarah perlawanan, pencapaian dan rakan) akan dipadam secara kekal. Tindakan ini tidak boleh dibatalkan.',
-    deleteAccountNeedPassword: 'Untuk mengesahkan pemadaman ini, anda perlu menetapkan kata laluan untuk akaun anda terlebih dahulu.',
+    deleteAccountWarning:
+      'Semua data anda (profil, sejarah perlawanan, pencapaian dan rakan) akan dipadam secara kekal. Tindakan ini tidak boleh dibatalkan.',
+    deleteAccountNeedPassword:
+      'Untuk mengesahkan pemadaman ini, anda perlu menetapkan kata laluan untuk akaun anda terlebih dahulu.',
     deleteAccountSetPasswordLabel: 'Cipta kata laluan',
-    deleteAccountSetPasswordDesc: 'Akaun anda belum mempunyai kata laluan (anda log masuk dengan pembekal luaran). Cipta satu sekarang untuk mengesahkan pemadaman.',
+    deleteAccountSetPasswordDesc:
+      'Akaun anda belum mempunyai kata laluan (anda log masuk dengan pembekal luaran). Cipta satu sekarang untuk mengesahkan pemadaman.',
     deleteAccountPasswordLabel: 'Masukkan kata laluan anda untuk mengesahkan',
     deleteAccountPasswordPlaceholder: 'Kata laluan semasa',
-    deleteAccountAcknowledge: 'Saya faham bahawa akaun saya dan semua data akan dipadam secara kekal.',
+    deleteAccountAcknowledge:
+      'Saya faham bahawa akaun saya dan semua data akan dipadam secara kekal.',
     deleteAccountSetPasswordBtn: 'TETAP KATA LALUAN & TERUSKAN',
     deleteAccountDeleteBtn: 'PADAM SECARA KEKAL',
     deleteAccountCancel: 'BATAL',
@@ -869,30 +892,30 @@ export const ms = {
     subtitle: 'EMPAT WARNA, DUA DEKAD: KREW YANG BERKONGSI ARENA ANDA',
     era70: 'KOLONI ORBIT // 1970-AN',
     era80: 'BANDAR NEON // 1980-AN',
-    nickRed70: 'KREW PLAT KRIM',
+    nickRed70: 'KREW PLAT EMAS',
     nickGreen70: 'ANTENA MERCURY',
-    nickYellow70: 'GENG KENING APOLLO',
+    nickYellow70: 'KENING APOLLO',
     nickBlue70: 'KELAB POD TELINGA',
     nickRed80: 'PUNK OUTRUN NEON',
     nickGreen80: 'NETRUNNER GRID',
     nickYellow80: 'BIKER ARKAD SYNTHWAVE',
     nickBlue80: 'CYBORG KRONIUM',
     bioRed70:
-      'Merah memegang landasan pelancaran koloni, dan krew yang tidak pernah turun daripadanya. Plat itu krim kerana limbungan mengecat setiap topi keledar pertama dengan warna itu, dan setiap ketua skuad merah sejak itu mengekalkannya: ia tercalar, ia menunjukkan kerja, dan ia satu-satunya topi keledar yang dapat anda cam dari hujung koridor. Mereka bergerak dahulu, mereka memberitahunya di saluran pendekatan, dan mereka akan berdebat tentang laluan dalam perjalanan pulang. Mereka menyewakan diri sebagai tentera upahan, dan mereka lebih suka anda tahu itu sebelum dadu meninggalkan tangan anda.',
+      'Merah menjaga landasan pelancaran koloni, jam kiraan detik, dan keyakinan rasmi. Plat itu dianodkan emas kerana Pejabat Masa Depan Awam mahu bahan yang kelihatan baik dalam risalah koloni; ia memantulkan bajet lebih jelas daripada lampu koridor. Merah masuk ke papan dahulu, mengumumkannya di setiap saluran, dan mengisi borang selepas itu. Bayaran dijelaskan terlebih dahulu, satu-satunya bahagian urusan yang koloni gelar boleh dipercayai.',
     bioGreen70:
-      'Hijau menerbangkan antena, dan celah melintang pada visornya ialah potongan yang Mercury ajarkan kepada koloni. Merekalah skuad yang mendengar: setiap saluran, setiap geganti, setiap bot yang berdengung bila sepatutnya tidak. Buah hijau di atas bintang ialah petak paling selamat di papan, dan mereka akan mengingatkan anda sambil antena itu senyap-senyap mengambil selekoh seterusnya. Tentera upahan hingga ke akhir, mereka menjual amaran sebelum menjual pukulan.',
+      'Hijau mengendalikan tatasusunan antena Mercury, sistem komunikasi yang menurut risalah koloni beroperasi sepenuhnya dan menurut krew lebih banyak mengarah. Mereka mendengar setiap geganti, setiap saluran peribadi, dan setiap bot yang berdengung dalam nada yang tidak direka untuknya. Buah hijau di atas bintang ialah petak paling selamat di papan, dan Hijau akan menerangkannya sambil diam-diam mengambil selekoh seterusnya. Mereka menjual amaran sebelum menjual langkah. Invois diperincikan; amaran tidak.',
     bioYellow70:
-      'Kuning memakai kening Apollo, plat lebar yang ditilik oleh krew pendaratan pertama. Warna mereka ialah lampu amaran koloni sendiri, jadi buah kuning dapat dilihat datang dari tiga kuadran — itulah tujuannya, dan mereka tidak malu mengakuinya. Mereka akan menukar koridor selamat dengan satu budi dan menuntutnya dua pusingan kemudian. Kata tentera upahan ialah harganya, dan geng kening itu menunaikan kedua-duanya.',
+      'Kuning memakai kening Apollo, plat lebar yang direka untuk program pendaratan yang dibatalkan sebelum koloni dibuka. Koloni menggunakan warna mereka untuk lampu amaran, jadi buah kuning kelihatan dari tiga kuadran. Kuning menganggap ini kelebihan, terutamanya apabila kesilapan juga kelihatan. Mereka akan menukar koridor selamat dengan satu budi dan menuntutnya dua pusingan kemudian, dengan faedah dikira memihak kepada koloni.',
     bioBlue70:
-      'Biru memakai pod telinga, dan kelab di belakangnya ialah pos pendengaran tertua di koloni. Mereka mendengar dadu sebelum ia mendarat: selekoh mana yang lembut, skuad mana yang tersasar, lorong mana yang akan anda ambil. Biru bermain papan panjang, melepaskan satu petak untuk memegang koridor, dan sungguh selesa dipandang rendah sehingga penamat. Bayaran mereka yang tertinggi di gelanggang, dan ia berbaloi jika anda mampu.',
+      'Biru memakai pod telinga dan menjaga pos pendengaran tertua di gelang. Pos itu tiada tingkap, tiada pemanas, tetapi mempunyai pandangan terbaik terhadap jadual orang lain. Biru mendengar dadu sebelum ia mendarat: selekoh mana yang lembut, skuad mana yang tersasar, lorong mana yang akan anda ambil. Mereka bermain papan panjang dan selesa dipandang rendah sehingga lorong rumah. Bayaran mereka paling tinggi di koloni, dan koloni belum pernah berjaya mengauditnya dua kali.',
     bioRed80:
-      'Merah ialah jambul dan kulit: skuad yang berlumba dengan hantu arkad itu sendiri untuk duit. Warna mereka ialah merah jambu amaran bandar, dicat pada segala yang cukup pantas untuk memerlukannya, dan mereka tidak pernah memperlahankan langkah demi kesopanan. Mereka akan mengambil lorong luar, menterbalikkan dadu, dan tiba separuh pusingan lebih awal daripada jangkaan anda. Tentera upahan berpotongan krew dan dek kaset: bayarannya nyata, lagaknya percuma.',
+      'Merah mengendalikan litar malam, perlumbaan jalan yang bandar enggan melesenkan dan arkad enggan menganjurkan. Merah jambu mereka sama dengan warna amaran polis, yang mereka anggap iklan percuma. Mereka mengambil lorong luar, mencuri masa pusingan daripada pemandu hantu arkad, dan tiba separuh pusingan lebih awal dengan resit. Potongan krew itu nyata. Dek kaset lebih kuat daripada enjin. Bayaran dibuat secara tunai, kerana bandar sudah belajar untuk tidak meninggalkan jejak kertas.',
     bioGreen80:
-      'Hijau menjalankan grid: kot, dek, dan kabel senyap yang tiada siapa lain nampak. Mereka membaca papan seperti membaca rangkaian: setiap lorong satu laluan, setiap sekatan satu tembok api, setiap bintang satu nod yang berharga dipegang. Buah hijau di atas bintang ialah buah hijau dalam tempat selamat data, dan netrunner akan duduk di nod itu sehingga arena ditutup. Mereka menjual akses, bukan tenaga, dan invois tiba sebelum permainan bermula.',
+      'Hijau menjalankan grid dari kot penuh kabel dan dek yang tiada siapa berjaya geledah. Mereka membaca papan sebagai rangkaian: setiap lorong satu laluan, setiap sekatan satu tembok api, setiap bintang satu nod yang berharga dipegang. Buah hijau di atas bintang ialah buah hijau dalam tempat selamat data, dan netrunner akan duduk di situ sehingga arena ditutup atau kuasa terputus. Mereka menjual akses, bukan tenaga. Invois tiba sebelum perlawanan; pintu belakang tiba kemudian.',
     bioYellow80:
-      'Kuning menunggang topi keledar dan jak puff, skuad yang menganggap papan seperti kabinet arkad tanpa kaca. Warna mereka ialah ambar papan tanda, dan mereka mengambil selekoh seperti biker: serentak, condong terlalu jauh, namun masih tegak. Mereka akan mempertaruhkan seluruh sekatan pada satu gulingan kerana orang ramai menonton. Upah mereka untuk persembahan dan kekalkan mereka untuk penamat: bayarannya sekeping syiling, ceritanya sebuah legenda.',
+      'Kuning menunggang topi keledar dan jak puff, skuad yang menganggap papan sebagai kabinet arkad tanpa kaca. Ambar mereka ialah warna papan tanda, dan mereka mengambil selekoh seperti biker mengambil idea buruk: serentak, condong terlalu jauh, namun masih tegak. Mereka akan mempertaruhkan seluruh sekatan pada satu gulingan kerana orang ramai menonton dan insurans hanyalah khabar. Upah mereka untuk persembahan. Kekalkan mereka untuk penamat. Jangan tanya apa yang berlaku kepada motosikal terakhir.',
     bioBlue80:
-      'Biru berkromium dari rahang ke bawah: skuad yang menggantikan kesabarannya dengan perisai. Mereka memegang bahu papan dan mencabar anda semua melintas, kerana bagi cyborg petak selamat ialah petak yang tiada siapa lain dapat capai. Kemasan biru itu satu amaran yang bandar sudah belajar membacanya, dan mereka tidak pernah perlu meninggikan suara. Tentera upahan melalui kontrak, tidak berganjak melalui perangai: bayaran mereka paling mahal, dan mereka pulang paling akhir.',
+      'Biru berkromium dari rahang ke bawah, skuad yang menggantikan kesabaran dengan perisai dan menyimpan resit. Mereka memegang bahu papan dan menjemput anda semua melintas, kerana bagi cyborg petak selamat ialah petak yang tiada siapa lain dapat capai. Kemasan biru itu satu amaran yang bandar belajar membacanya selepas tiga percubaan pertama. Bayaran mereka paling mahal, mereka pulang paling akhir, dan mereka memulangkan peralatan dalam keadaan berfungsi. Bahagian terakhir itu bukan budi bahasa; ia terma kontrak.',
   },
   homeExtended: {
     brandTitle: "LUDO RETRO '42",
@@ -970,8 +993,10 @@ export const ms = {
     gameRulesBtn: 'PERATURAN PERMAINAN',
     toggleAudio: 'Togol Audio',
     protocolTerminationTitle: 'PENAMATAN PROTOKOL',
-    abortConfirmPve: 'Anda akan menamatkan simulasi taktikal ini. Rekod pertempuran sesi ini akan dihentikan.',
-    abortConfirmPvp: 'Anda akan menarik diri dan forfeit perlawanan arena berperingkat ini. Telemetri perlawanan akan disahkan sebagai kekalahan.',
+    abortConfirmPve:
+      'Anda akan menamatkan simulasi taktikal ini. Rekod pertempuran sesi ini akan dihentikan.',
+    abortConfirmPvp:
+      'Anda akan menarik diri dan forfeit perlawanan arena berperingkat ini. Telemetri perlawanan akan disahkan sebagai kekalahan.',
     abortSubMessage: 'Adakah anda ingin mengesahkan pembatalan protokol?',
     cancelBtn: 'BATAL',
     confirmAbortBtn: 'SAHKAN PEMBATALAN',
@@ -981,70 +1006,91 @@ export const ms = {
     rulesVersionTag: 'PERATURAN.v42.SYS',
     nextPageBtn: 'HALAMAN SETERUSNYA ▶',
     backToFirstPageBtn: 'KEMBALI KE HALAMAN PERTAMA',
-    rulesTab0: '1. MATLAMAT',
-    rulesTab1: '2. GULING 6',
-    rulesTab2: '3. MUSUH',
-    rulesTab3: '4. BINTANG',
-    rulesTab4: '5. SEKATAN',
-    rulesTab5: '6. RUMAH',
-    rulesPage0Header: '// OBJEKTIF MISI',
-    rulesPage0Body: 'Jadilah ketua skuad pertama menggerakkan keempat-empat buah pertempuran anda dari Kawasan Permulaan ke Segitiga Rumah di tengah!',
+    rulesTabObjective: '1. MATLAMAT',
+    rulesTabHome: '2. RUMAH',
+    rulesTabSix: '3. ENAM',
+    rulesTabStar: '4. BINTANG',
+    rulesTabCapture: '5. TANGKAPAN',
+    rulesTabBlockade: '6. SEKATAN/TEMBOK',
+    rulesObjectiveHeader: '// MATLAMAT',
+    rulesObjectiveBody:
+      'Gerakkan keempat-empat buah anda dari kawasan permulaan ke segitiga rumah sebelum skuad lain.',
     rulesCombatControls: 'KAWALAN PERTEMPURAN:',
-    rulesRollDiceLabel: 'Guling Dadu Kuantum:',
-    rulesSelectWarpLabel: 'Pilih / Gerakkan Buah:',
-    rulesPage1Header: '// MENGGULING 6',
-    rulesPage1Line1: 'Guling 6 → anda boleh guling sekali lagi!',
-    rulesPage1Line2: '6 membolehkan anda membawa buah baharu ke papan.',
-    rulesPage1Line3: 'Guling tiga 6 berturut-turut → giliran anda tamat serta-merta!',
-    rulesPage2Header: '// MENDARAT DI ATAS BUAH MUSUH',
-    rulesPage2Intro: 'Jika anda mendarat di atas buah pemain lain:',
-    rulesPage2Line1: 'Buah mereka akan ditendang pulang ke pangkalan mereka!',
-    rulesPage2Line2: 'Anda mendapat bonus pertempuran: guling lagi!',
-    rulesPage3Header: '// BINTANG',
-    rulesPage3Title: '★ Petak bintang selamat!',
-    rulesPage3Body: 'Tiada sesiapa boleh menendang buah anda dari bintang. Beberapa skuad boleh menduduki petak bintang yang sama dengan selamat tanpa tangkapan.',
-    rulesPage4Header: '// DUA BUAH BERSAMA (SEKATAN)',
-    rulesPage4Title: '🛡 Perisai Tidak Boleh Ditembusi',
-    rulesPage4Body: 'Mempunyai dua buah bersama akan menghalang pemain lain daripada melintasi atau mendarat di petak itu!',
-    rulesPage5Header: '// LORONG RUMAH & GARISAN PENAMAT',
-    rulesPage5Line1: 'Anda selamat sebaik sahaja tiba di lorong warna anda. Lawan tidak boleh memasuki lorong rumah anda!',
-    rulesPage5Line2: 'Cuma sampai ke tengah! (jika anda dapat langkah yang tepat!)',
-    rulesTab6: '7. CLASH',
-    rulesTab7: '8. TANPA ZON SELAMAT',
-    rulesTab8: '9. KELUAR BEBAS',
-    rulesTab9: '10. PEMECAH TEMBOK',
-    rulesPage6Header: '// MOD CLASH',
-    rulesPage6Title: '⚔️ Bertahan dengan menekan laju',
-    rulesPage6Body:
-      'Dalam mod Clash, serangan tidak diputuskan di papan: pertahanan dan penyerang berlumba menekan huruf. Pemenang kekal di petak dan yang kalah masuk penjara — ya, penyerang juga.',
-    rulesPage6Step1: 'Buah menyerang → Clash bermula',
-    rulesPage6Step2: 'Kiraan detik 3 saat — pertahanan lawan penyerang',
-    rulesPage6Step3: 'Tekan huruf laju — penuhkan meter anda',
-    rulesPage6Step4: 'Pemenang kekal · yang kalah masuk penjara (walaupun penyerang!)',
-    rulesPage6Chain:
-      'Mendarat di atas tembok — dua buah atau lebih bertindan — bukan satu pertarungan tetapi satu Clash bagi setiap pertahanan, setiap pusingan perlumbaan huruf yang baharu: menang semuanya berturut-turut dan petak itu milik anda, kalah satu dan tembok itu bertahan.',
-    rulesPage6Touch:
-      'Pada tablet anda mengetik bulatan yang memegang huruf anda, bukan menekannya: pertahanan guna Q,W,E,A,S,D,Z,X,C dan penyerang guna U,I,O,H,J,K,B,N,M.',
-    rulesPage6KeyShift:
-      'Hos juga boleh menghidupkan Lompatan Multi-Spektrum Clash: huruf yang perlu ditekan bertukar sekali atau dua kali semasa perlumbaan. Amaran berkelip sebelum setiap pertukaran dan pad mengocok semula hurufnya, jadi terus membaca — ibu jari yang kekal pada huruf lama hanya mengisi bar sehingga pertukaran itu.',
-    rulesPage7Header: '// TANPA ZON SELAMAT',
-    rulesPage7Title: '💀 Tiada tempat bersembunyi',
-    rulesPage7Body:
-      'Lapan petak bintang tidak lagi melindungi, jadi buah boleh ditangkap di mana-mana di laluan — termasuk petak permulaan anda sendiri. Hanya lorong rumah masih melindungi anda.',
-    rulesPage7Body2:
-      'Tanpa zon selamat, bintang tidak lagi menjadi pengecualian untuk susunan: dua buah pada satu petak — walaupun di atas bintang — membentuk tembok yang menyekat laluan. Mod Clash sahaja sudah cukup untuk memecahkan tembok di petak biasa: mendarat di atasnya dan lawan satu Clash bagi setiap pertahanan. Setelah bintang dimatikan, tembok yang terletak di atas bintang juga boleh dipecahkan.',
-    rulesPage8Header: '// KELUAR BEBAS',
-    rulesPage8Title: '🚪 Keluar penjara dengan sebarang guling',
-    rulesPage8Body:
-      'Buah dalam penjara biasanya perlukan 6 untuk keluar. Dengan keluar bebas, sebarang gulingan membuka pintu dan keluar itu sebahagian daripada pergerakan itu sendiri: buah keluar dan berhenti pada langkah yang digulingkan — gulingan 5 meletakkannya pada langkah 5, gulingan 6 pada langkah 6.',
-    rulesPage8Body2:
-      'Gulingan 6 masih memberi gulingan bonus. Keluar penjara ialah pergerakan biasa: buah MENDARAT pada langkah yang digulingkan dan hanya bertempur di petak itu. Tembok sebelum petak pendaratan menyekat keluarnya, dan mod Clash tidak membantu di situ; tembok tepat PADA petak pendaratan itulah yang boleh ditentang dalam mod Clash, satu Clash bagi setiap pertahanan. Tembok di atas bintang yang dilindungi hanya dilalui.',
-    rulesPage9Header: '// PEMECAH TEMBOK',
-    rulesPage9Title: '🔓 Satu token, satu tembok',
-    rulesPage9Body:
-      'Setiap ketua skuad diberi satu token Pemecah Tembok pada awal permainan. Apabila gulingan anda mendaratkan buah tepat pada tembok, pendaratan itu menelan satu token. Armkan suis dalam lajur token di sisi senarai pemain, kemudian ketik buah itu. Arm bertahan satu giliran: buah yang tidak diarmkan hanya disekat oleh tembok. Gulingan itu masih perlu mencapai tembok dengan sendirinya, kerana token hanya membeli pendaratan: ia tidak sekali-kali membawa buah melepasi sesuatu petak.',
-    rulesPage9Body2:
-      'Token membayar percubaan, bukan kemenangan: ia dibelanjakan sebaik sahaja pertempuran bermula, dan clash yang kalah tidak memulangkannya. Clash yang dimenangi menentang tepat satu pertahanan memberi satu token semula, dan tiga ialah jumlah maksimum yang boleh dipegang oleh seorang ketua skuad. Tembok di atas bintang yang dilindungi tidak pernah menjadi sasaran. Langkau hanya ditawarkan apabila gulingan tidak dapat mencapai apa-apa selain tembok; ia melangkau giliran dan menyimpan token.',
+    rulesCombatHint:
+      '(// Cuba klik dadu atau tekan SPACE sekali lagi semasa dadu berputar. Dadu mungkin menunaikan hasrat anda.)',
+    rulesRollDiceLabel: 'Guling dadu:',
+    rulesSelectWarpLabel: 'Pilih buah:',
+    rulesSixHeader: '// MENGGULING ENAM',
+    rulesSixLine1: 'Gulingan 6 memberi satu gulingan bonus.',
+    rulesSixLine2:
+      'Gulingan 6 boleh mengeluarkan satu buah dari kawasan permulaan atau menggerakkan satu buah yang sudah berada di laluan.',
+    rulesSixLine3: 'Tiga gulingan 6 berturut-turut menamatkan giliran anda serta-merta.',
+    rulesSixForfeit: 'GILIRAN DIBATALKAN',
+    rulesCaptureHeader: '// MENDARAT PADA LAWAN',
+    rulesCaptureIntro:
+      'Pendaratan sah hanya apabila gulingan tepat dan petak sasaran boleh diserang.',
+    rulesCaptureLine1:
+      'Sah: seorang lawan di petak biasa. Pertahanan kembali ke kawasan permulaan dan anda mendapat satu gulingan bonus.',
+    rulesCaptureLine2:
+      'Tidak sah: bintang selamat melindungi penghuninya, dan dua buah daripada skuad yang sama di petak biasa membentuk sekatan.',
+    rulesCaptureClashNote:
+      'Kecuali Mod Clash dihidupkan: sekatan itu menjadi tembok, dan token Pemecah Tembok 🧨 membolehkan anda cuba memecahkan tembok itu.',
+    rulesStarHeader: '// PETAK BINTANG',
+    rulesStarTitle: '★ Petak bintang selamat',
+    rulesStarBody:
+      'Buah di atas bintang tidak boleh ditangkap. Buah daripada skuad berbeza boleh berkongsi petak itu.',
+    rulesBlockadeHeader: '// SEKATAN/TEMBOK',
+    rulesBlockadeTitle: '🧱 Dua buah membentuk tembok',
+    rulesBlockadeBody:
+      'Dua buah anda atau lebih pada satu petak laluan membentuk tembok. Lawan tidak boleh melintas atau mendarat di atasnya. Dalam Mod Clash, tembok boleh diserang dengan token Pemecah Tembok 🧨.',
+    rulesHomeHeader: '// LORONG RUMAH DAN PENAMAT',
+    rulesHomeLine1: 'Lorong rumah anda selamat. Hanya buah anda boleh memasukinya.',
+    rulesHomeLine2:
+      'Anda memerlukan gulingan tepat untuk memasuki segitiga rumah. Gulingan yang terlalu besar tidak boleh menggerakkan buah itu.',
+    rulesTabClash: '7. CLASH',
+    rulesTabWallBreaker: '8. PEMECAH TEMBOK',
+    rulesTabFreeExit: '9. KELUAR BEBAS',
+    rulesTabNoSafeZones: '10. TANPA ZON SELAMAT',
+    rulesClashHeader: '// SISTEM CLASH',
+    rulesClashTitle: '⚔️ Tangkapan menjadi perlumbaan menekan huruf secara quicktime',
+    rulesClashKeyboardTitle: 'KEKUNCI SAH // PERTAHANAN VS PENYERANG',
+    rulesClashTabletTitle: 'ANTARA MUKA CLASH // TABLET',
+    rulesClashBody:
+      'Dengan Mod Clash, tangkapan diputuskan melalui perlumbaan menekan huruf secara quicktime antara pertahanan dan penyerang. Pemenang kekal di petak. Yang kalah (penyerang atau pertahanan) kembali ke penjara/kawasan permulaannya.',
+    rulesClashStep1: 'Gulingan anda mendaratkan buah pada pertahanan. Clash bermula.',
+    rulesClashStep2:
+      'Skrin memaparkan CLASH selama 1.5 saat, kemudian mengira detik selama 3 saat.',
+    rulesClashStep3:
+      'Tekan huruf anda berulang kali sehingga 5 saat. Penuhkan bar anda sebelum lawan memenuhkan bar mereka. (Pada skrin tablet, ketik bulatan yang memaparkan huruf anda.)',
+    rulesClashStep4: 'Pemenang kekal. Yang kalah kembali ke kawasan permulaan.',
+    rulesClashChain:
+      'Tembok ialah dua atau lebih pertahanan daripada skuad yang sama pada satu petak. Serangan ke atas tembok ialah satu Clash bagi setiap pertahanan. Menang setiap Clash untuk memecahkan tembok. Kalah satu Clash dan tembok kekal. Serangan ke atas tembok menelan satu token Pemecah Tembok 🧨.',
+    rulesClashKeyShift:
+      'Hos boleh menghidupkan Lompatan Multi-Spektrum Clash. Huruf yang diperlukan bertukar sekali atau dua kali semasa Clash. Amaran muncul sebelum setiap pertukaran dan huruf baharu dipaparkan. Setiap pertukaran menambah 1.5 saat pada masa Clash.',
+    rulesNoSafeHeader: '// TANPA ZON SELAMAT',
+    rulesNoSafeTitle: '🚫 Zon selamat dibuang',
+    rulesNoSafeBody:
+      'Semua zon selamat dan petak bintang dibuang. Buah boleh diserang pada setiap petak di laluannya, dari kawasan permulaan hingga petak terakhir laluan utama.',
+    rulesNoSafeBody2: 'Lorong rumah dan segitiganya ialah satu-satunya zon yang dilindungi.',
+    rulesNoSafeRouteLabel: 'LALUAN // TERDEDAH',
+    rulesNoSafeHomeLabel: 'LORONG RUMAH // DILINDUNGI',
+    rulesFreeExitHeader: '// KELUAR BEBAS',
+    rulesFreeExitTitle: '🚪 Sebarang gulingan membolehkan keluar dari kawasan permulaan',
+    rulesFreeExitNormalTitle: 'PERMAINAN BIASA',
+    rulesFreeExitModeTitle: 'MOD KELUAR BEBAS',
+    rulesFreeExitNormalCaption: 'Hanya 6 membuka pintu',
+    rulesFreeExitModeCaption: 'Setiap gulingan membuka pintu',
+    rulesFreeExitBody:
+      'Buah di kawasan permulaan biasanya memerlukan 6 untuk keluar. Dengan Keluar Bebas, sebarang gulingan membuka pintu. Buah mendarat pada langkah yang ditunjukkan oleh gulingan: gulingan 5 mendarat pada langkah 5, dan gulingan 6 pada langkah 6.',
+    rulesFreeExitBody2:
+      'Gulingan 6 masih memberi gulingan bonus. Keluar ialah pergerakan biasa dari langkah 0. Tembok sebelum petak pendaratan menyekat keluar. Tembok tepat pada petak pendaratan boleh diserang dalam Mod Clash dengan token yang diarmkan. Buah yang bertindan daripada skuad yang sama di atas bintang yang dilindungi tidak menyekat keluar.',
+    rulesWallBreakerHeader: '// SISTEM CLASH: PEMECAH TEMBOK',
+    rulesWallBreakerTitle: '🔓 Satu token, satu tembok',
+    rulesWallBreakerPanelCaption: 'KETIK UNTUK MENGAKTIFKAN // KETIK LAGI UNTUK MEMATIKAN',
+    rulesWallBreakerBody:
+      'Token Pemecah Tembok membolehkan serangan ke atas tembok apabila gulingan anda membolehkan buah anda mendarat tepat di atasnya. Untuk memperoleh token Pemecah Tembok, pemain mesti bertanding Clash dan menewaskan seorang lawan. Clash dalam urutan Pemecah Tembok TIDAK memberi token. Tembok yang berjaya dipecahkan memberi satu gulingan bonus.',
+    rulesWallBreakerBody2:
+      'Untuk menggunakannya, klik panel token di sisi senarai pemain untuk mengaktifkan token, kemudian pilih buah yang hendak digerakkan. Klik panel itu sekali lagi untuk mematikannya. Token dibelanjakan apabila serangan bermula dan tidak dikembalikan jika anda kalah. Langkau hanya ditawarkan apabila setiap langkah sah ialah serangan tembok berbayar; pemain boleh memilih untuk melangkau giliran dan menyimpan token untuk peluang yang lebih strategik.',
   },
   legal: {
     privacyPolicy: 'DASAR PRIVASI',
@@ -1053,4 +1099,4 @@ export const ms = {
     tabTerms: 'SYARAT',
     acceptClose: 'TUTUP',
   },
-}
+};

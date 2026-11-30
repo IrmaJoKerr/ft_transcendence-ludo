@@ -713,7 +713,7 @@ silhouette. `--` means "not a colour role".
 | [`shd`](../frontend/src/game/piecePaint.ts) / `lo` / `deep` | seat hue mixed 22% / 52% / 74% towards `#000000` | the sunken values: straps, arms, boots. The 80s set takes `lo` at **30%** (`paletteLadder(color, 0.3)`), so every garment volume and both gradients' dark stop lift together |
 | [`deepink`](../frontend/src/game/piecePaint.ts) | seat hue mixed 86% towards `#0a0716` | a hue-tinted near-black, so an outline still belongs to its piece |
 | [`pop`](../frontend/src/game/piecePaint.ts) | blue `#ffb000`, red `#f6e7c6`, green `#5fb3b0`, yellow `#7b4dff` | the one accent, per hue: cream works for three seats and is invisible on yellow, so yellow takes the violet complement |
-| [`ink`](../frontend/src/game/piecePaint.ts) / `cream` / `white` | `#0a0716` / `#ffe7bd` / `#ffffff` | the fixed values: every outline, the H2 faceplate, the specular literals |
+| [`ink`](../frontend/src/game/piecePaint.ts) / `cream` / `gold` / `white` | `#0a0716` / `#ffe7bd` / `#d4a017` / `#ffffff` | the fixed values: every outline, the cream highlights and 80s face paint, the 1970s red squad's anodised gold faceplate, and the specular literals |
 | [`skin`](../frontend/src/game/piecePaint.ts) | `#c98a63` | the 80s set's one face tone, off the ladder beside `cream`/`white`: one tone, no shading wash, at 7.03:1 on the cell |
 | [`PIECE_GRADIENT.lid`](../frontend/src/game/piecePaint.ts) | `hi → base (0.46) → lo` | the torso |
 | [`PIECE_GRADIENT.lidCrew`](../frontend/src/game/piecePaint.ts) | `lit → base (0.55) → lo` | the hero's torso, lit flatter for a figure 47 px tall |
