@@ -53,6 +53,10 @@ export function clashCardMs(
 export const CAPTURE_FX_MS = 600; // the capture burst's own length (its keyframes read it)
 export const CAPTURE_FX_CARD_OPACITY = 0.7; // the burst as it reads over the clash card
 export const CAPTURE_FX_AFTER_CARD_MS = 50; // beat between the card leaving and the real burst
+// Slack past a move's walk plus its settle before the presentation flags are forced
+// down. Nothing should ever reach it; it is the backstop that keeps a missed frame or a
+// lost timer from gating ROLL until a reload.
+export const MOVE_FX_WATCHDOG_MS = 2000;
 
 export const GOAL_BURST_MS = 700; // the starburst's own length (its keyframes read it)
 

@@ -22,6 +22,7 @@ import {
 import {
   PENDING_MOVE_GUARD_MS,
   RESULTS_MODAL_DELAY_MS,
+  MOVE_FX_WATCHDOG_MS,
   clashCardMs,
   diceLandAt,
   goalCelebrationMs,
@@ -58,6 +59,7 @@ import {
   RETRO_BTN,
 } from '../../styles/tw';
 
+// ─── MODULE HELPERS ───
 
 // Where a capture's burst belongs on screen: the viewport centre of the cell the mover landed on.
 function captureBurstAnchor(
@@ -79,6 +81,8 @@ function captureBurstAnchor(
 }
 
 export function Game() {
+
+  // ─── STORE, IDENTITY AND SEAT HELPERS ───
   const { t } = useTranslation();
   const {
     user,
@@ -98,7 +102,7 @@ export function Game() {
   // effect must not reconnect on a language change.
   const guestNameRef = useRef(t('guest.playerName'));
   guestNameRef.current = t('guest.playerName');
-  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
+
   // The socket-connect effect keys on gameId/token only, so patching
   // activeMatch later can't reopen the socket; its handlers read this ref to
   // still see those patches (see the game docs, Implementation Notes).
@@ -111,28 +115,6 @@ export function Game() {
   userRef.current = user;
   // Whether this socket has been accepted by the engine, i.e. whether it holds a seat at all.
   const joinedRef = useRef(false);
-
-  // **CRT & AUDIO CONTROLS**
-  const [crtEnabled, setCrtEnabled] = useState(true);
-  const [soundMuted, setSoundMuted] = useState(retroAudio.muted);
-  const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
-  const [isSystemModalOpen, setIsSystemModalOpen] = useState(false);
-  const [isControlsModalOpen, setIsControlsModalOpen] = useState(false);
-
-  useEffect(() => {
-    const savedCrt = localStorage.getItem('retro_crt');
-    if (savedCrt === 'false') {
-      setCrtEnabled(false);
-    }
-  }, []);
-
-  const toggleSound = () => {
-    const isMuted = retroAudio.toggleMute();
-    setSoundMuted(isMuted);
-    if (!isMuted) {
-      retroAudio.playUiBeep(520, 0.06);
-    }
-  };
 
   // Custom names typed into the Lobby seat-setup for local (hotseat) seats, keyed
   // by the colour that seat owns: the card's colour IS the seat, so no index maps
@@ -196,6 +178,8 @@ export function Game() {
         };
       });
   };
+
+  // ─── ENGINE STATE ───
   const socketRef = useRef<ReturnType<typeof connectSocket> | null>(null);
   // Once the database says this match is decided, the page never asks for a seat again
   // (M1): a refused join_game re-emits on every reconnect, and each one ends in the same
@@ -206,6 +190,8 @@ export function Game() {
   );
   const viewRef = useRef(view);
   viewRef.current = view;
+  const isGameEnded = lastResult != null || view.status === 'finished';
+
   const {
     chatLines,
     replaceChatLines,
@@ -223,18 +209,65 @@ export function Game() {
     refreshFriends,
     sendChatLine,
   } = useGameChat({ view, socketRef });
-  const [codeCopied, setCodeCopied] = useState(false);
-  const [showResultsModal, setShowResultsModal] = useState(false);
+
   // Reserved engine-error banner: localized text of the last engine socket error
   // (see the 'error' handler below), auto-cleared after a short delay.
   const [engineError, setEngineError] = useState<string | null>(null);
   const engineErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isGameEnded = lastResult != null || view.status === 'finished';
 
+  // ─── SHELL STATE AND CONTROLS ───
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
+
+  const [crtEnabled, setCrtEnabled] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(retroAudio.muted);
+  const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
+  const [isSystemModalOpen, setIsSystemModalOpen] = useState(false);
+  const [isControlsModalOpen, setIsControlsModalOpen] = useState(false);
+
+  const toggleSound = () => {
+    const isMuted = retroAudio.toggleMute();
+    setSoundMuted(isMuted);
+    if (!isMuted) {
+      retroAudio.playUiBeep(520, 0.06);
+    }
+  };
+
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [showResultsModal, setShowResultsModal] = useState(false);
+
+  const copyRoomCode = () => {
+    if (!activeMatch?.inviteCode) return;
+    retroAudio.playUiBeep(720, 0.06);
+    navigator.clipboard
+      .writeText(activeMatch.inviteCode)
+      .then(() => {
+        setCodeCopied(true);
+        setTimeout(() => setCodeCopied(false), 1500);
+      })
+      .catch((err) => {
+        console.error('Failed to copy room code:', err);
+      });
+  };
+
+  // The key-shift row's own count. Re-enabling the mutator restores this instead of
+  // resetting to 1, while the room's canonical value stays `view.clashKeyShift` (the
+  // engine forces 0 when clash is off, so the view cannot remember the count for us).
+  const [clashShiftCount, setClashShiftCount] = useState<1 | 2>(1);
+
+  // ─── ROLL, FX AND WALL BREAKER ───
   // Set when move_piece emits, cleared on piece_moved/rejection: blocks a
   // second click from firing a duplicate move the engine rejects.
   const pendingMoveRef = useRef(false);
   const isMovingPieceRef = useRef(false);
+  // Set when a remote move frame overtakes the die that roll is still drawing. The
+  // landing then settles the die and keeps the roll's log line, but must not dispatch
+  // the older `dice_rolled` (it would rewind `currentTurn`/`legalMoves` to the pre-move
+  // roll). Cleared by the next roll's frame.
+  const rollSupersededRef = useRef(false);
+  // Backstop for the move presentation flags. Armed on every `piece_moved` with the
+  // longest walk that move can play; if a frame/timer is ever lost, it puts the flags
+  // (and the turn gate) back at rest instead of leaving ROLL withheld until a reload.
+  const moveFxWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canRollRef = useRef(false);
   // The roll guard is TIME-bounded, not tied to the card's state: the state lingers until
   // the next event (25.6 item 3), but a roll must reopen once the card has visually gone,
@@ -243,6 +276,7 @@ export function Game() {
   const {
     isRolling,
     isRollingRef,
+    remoteRollRef,
     rollStartRef,
     rollBrakeAtRef,
     rollLandAtRef,
@@ -256,6 +290,7 @@ export function Game() {
     beginRoll,
     resetRoll,
     scheduleLand,
+    armRemoteLandGuard,
     tapDie,
     clearRollTimers,
     setIsRolling,
@@ -281,6 +316,9 @@ export function Game() {
     captureFx,
     setCaptureFx,
     captureFxTimerRef,
+    moveSettleTimerRef,
+    clearMoveGate,
+    clearMoveFx,
     cardCaptureFx,
     setCardCaptureFx,
     pendingCardBurstRef,
@@ -310,9 +348,31 @@ export function Game() {
     isMovingPieceRef,
     pendingMoveRef,
   });
-  // The waiting rail draws the room's own seats, in turn order: `view.players` is one entry per seat
-  // (the engine seats exactly the colours the room was created with), so sorting it by `SEAT_COLORS`
-  // shows the rotation and nothing else — no seat index is involved.
+
+  // A move presentation can never outlive its own walk: this is the one place that
+  // lowers the flags if a socket frame or timer is lost. It re-arms on every move, so
+  // an old watchdog cannot cut a newer move short.
+  const armMoveFxWatchdog = (ms: number) => {
+    if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+    moveFxWatchdogRef.current = setTimeout(() => {
+      moveFxWatchdogRef.current = null;
+      clearMoveGate();
+      isMovingPieceRef.current = false;
+      pendingMoveRef.current = false;
+    }, ms);
+  };
+  const forceClearMoveFx = () => {
+    if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+    moveFxWatchdogRef.current = null;
+    rollSupersededRef.current = false;
+    clearMoveFx();
+    isMovingPieceRef.current = false;
+    pendingMoveRef.current = false;
+  };
+
+  // ─── ROSTER AND LAYOUT ───
+  // The waiting rail draws the room's own seats in turn order: `view.players` is one entry
+  // per seat, so sorting it by `SEAT_COLORS` shows the rotation and no seat index is involved.
   const waitingRailColors: PlayerColor[] =
     view.players.length > 0
       ? [...view.players]
@@ -359,19 +419,13 @@ export function Game() {
     mode: activeMatch?.mode,
   });
 
-  const copyRoomCode = () => {
-    if (!activeMatch?.inviteCode) return;
-    retroAudio.playUiBeep(720, 0.06);
-    navigator.clipboard
-      .writeText(activeMatch.inviteCode)
-      .then(() => {
-        setCodeCopied(true);
-        setTimeout(() => setCodeCopied(false), 1500);
-      })
-      .catch((err) => {
-        console.error('Failed to copy room code:', err);
-      });
-  };
+  // ─── EFFECTS ───
+  useEffect(() => {
+    const savedCrt = localStorage.getItem('retro_crt');
+    if (savedCrt === 'false') {
+      setCrtEnabled(false);
+    }
+  }, []);
 
   // Set presence status
   useEffect(() => {
@@ -383,6 +437,7 @@ export function Game() {
   useEffect(() => {
     if (!activeMatch) return;
 
+    // ─── SOCKET SETUP ───
     const socket = connectSocket(activeMatch.token);
     socketRef.current = socket;
     matchOverRef.current = false;
@@ -427,6 +482,7 @@ export function Game() {
     // than guessing from local state.
     void querySeatResult(activeMatch.gameId);
 
+    // ─── CONNECTION ───
     socket.on('connect', () => {
       const current = activeMatchRef.current;
       setChatConnected(true);
@@ -463,6 +519,8 @@ export function Game() {
       setChatConnected(false);
     });
 
+    // ─── FOCUS AND JOIN ───
+
     // The other half of the reconnect budget (socket.ts): a frozen or backgrounded
     // tab stops counting attempts, so being looked at again is the trigger, and the
     // seat's own window decides whether that brings the player back.
@@ -478,6 +536,10 @@ export function Game() {
     socket.on('game_joined', (state) => {
       joinedRef.current = true;
       dispatch({ type: 'game_joined', ...(state as object) });
+      // The snapshot supersedes every local presentation: any walk, roll or card a
+      // disconnected/reloaded client missed is not allowed to gate the new state.
+      forceClearMoveFx();
+      resetRoll();
       // The snapshot is the reconciliation point: a reload, a rejoin, a second tab or an
       // engine restart rebuild the whole panel from the log the engine stored. The
       // stored order is oldest-first; the panel renders newest-first.
@@ -494,8 +556,11 @@ export function Game() {
       appendChatLine(payload.line);
     });
 
+    // ─── ENGINE HANDLER ───
     const handleEngineEvent = (state: unknown) => {
       const type = (state as { type?: string }).type;
+
+      // ─── PENDING ROLL FLUSH ───
 
       // A roll is not dispatched where it arrives: the reducer sees it when the die lands, so the moves
       // do not light up mid-spin. Every other frame is applied on arrival, which means a frame that
@@ -505,6 +570,7 @@ export function Game() {
         if (pendingLand) pendingLand();
       }
 
+      // ─── DICE ROLLED ───
       if (type === 'dice_rolled') {
         // A roll ends the beat the flash card explains (25.6 item 3).
         setFlashCard(null);
@@ -516,6 +582,7 @@ export function Game() {
         };
         retroAudio.playLaserSound();
         const arrivedAt = performance.now();
+        rollSupersededRef.current = false;
         // The face FLOP settles on, handed to the die now: the reducer takes the frame at
         // the landing, so `view.diceValue` is still the previous face while the die turns.
         setRollFace(e.value);
@@ -523,8 +590,12 @@ export function Game() {
         // earlier and a slow answer moves it later, and neither path skips the
         // dispatch or the log.
         const land = () => {
+          const superseded = rollSupersededRef.current;
+          rollSupersededRef.current = false;
           resetRoll();
-          dispatch({ type: 'dice_rolled', ...(state as object) });
+          // A move frame that arrived first is the newer truth: keep the roll's line,
+          // never re-apply its turn/legal-move snapshot over the move.
+          if (!superseded) dispatch({ type: 'dice_rolled', ...(state as object) });
           // The engine wrote the line (a roll, or the third-six forfeit) and the frame
           // carries it; the panel never derives one of its own.
           setMoveLogs((prev) => withLog(prev, e.log));
@@ -533,25 +604,37 @@ export function Game() {
         const start = rollStartRef.current;
         if (start == null) {
           // A roll this device did not start (an opponent's or a bot's): the die plays
-          // the untapped acts at the ceiling, which is the room's one landing instant —
+          // the untapped acts at the ceiling, which is the room's one landing instant:
           // the roller's own drawn spin can only land earlier, never later (38.8).
           rollSpinMsRef.current = DICE_SPIN_MAX_MS;
+          remoteRollRef.current = true;
           setIsRolling(true);
           scheduleLand(arrivedAt + DICE_ROLL_ANIM_MS);
+          armRemoteLandGuard();
           return;
         }
         // This device's roll. A catch already taken means the die is playing the acute
         // branch; either way only WHEN it lands changes, never the face.
+        remoteRollRef.current = false;
         rollValueRef.current = e.value;
         scheduleLand(diceLandAt(start, rollSpinMsRef.current, arrivedAt, rollBrakeAtRef.current));
         return;
       }
 
+      // ─── OTHER FRAMES ───
       if (type !== 'piece_moved') {
         dispatch({ type: type ?? 'state_update', ...(state as object) });
       }
 
+      // ─── PIECE MOVED ───
       if (type === 'piece_moved') {
+        // A remote die can still be in the air when its move frame arrives (the client
+        // draws every roll for the full ceiling, the bot acts sooner). The move is the
+        // newer truth: mark the pending landing so it settles the die and keeps its log
+        // line, but never re-applies the older roll's turn/legal-move snapshot.
+        if (rollStartRef.current == null && rollLandFnRef.current != null) {
+          rollSupersededRef.current = true;
+        }
         // A move ends the beat the previous card explained (25.6 item 3); this move's own
         // capture re-mounts it below once the walk finishes.
         setFlashCard(null);
@@ -588,6 +671,12 @@ export function Game() {
           : rollLandAtRef.current == null
             ? DICE_ROLL_ANIM_MS
             : Math.max(0, rollLandAtRef.current - performance.now());
+        // The move owns the flags for at most its roll tail, its walk and the longer
+        // settle (600 on a capture). Past that the watchdog lowers them: a lost settle
+        // timer must never keep the turn pill/ROLL gated until a reload.
+        armMoveFxWatchdog(
+          rollWait + path.length * MOVE_STEP_ANIM_MS + 600 + MOVE_FX_WATCHDOG_MS,
+        );
         // A goal path is the one move whose beat outlives the walk, so date the result modal here:
         // roll tail, walk length, then the chosen celebration. `enterGoal` below must not write
         // this; there is one writer.
@@ -637,8 +726,9 @@ export function Game() {
             }
           }
           const settleMs = e.captured ? 600 : 350;
-          if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
-          captureFxTimerRef.current = setTimeout(() => {
+          if (moveSettleTimerRef.current) clearTimeout(moveSettleTimerRef.current);
+          moveSettleTimerRef.current = setTimeout(() => {
+            moveSettleTimerRef.current = null;
             setCaptureFx(null);
             isMovingPieceRef.current = false;
             setIsMovingPiece(false);
@@ -688,7 +778,7 @@ export function Game() {
               }
               setAnimatingPiece({ pieceId: e.pieceId, step: path[i] });
               // The last tick of a path onto the goal: the piece is off the board from this
-              // frame on, so this is where the arrival is drawn — by the setter that lands
+              // frame on, so this is where the arrival is drawn, by the setter that lands
               // it, and never by a second pass over the path.
               if (i === path.length - 1 && e.reachedGoal) enterGoal();
             }, MOVE_STEP_ANIM_MS);
@@ -712,6 +802,7 @@ export function Game() {
           runStepAnimation();
         }
       } else if (type === 'lobby_update') {
+        // ─── LOBBY UPDATE ───
         const e = state as {
           players: Array<{
             username: string;
@@ -734,11 +825,14 @@ export function Game() {
           setActiveMatch({ ...activeMatchRef.current, color: mine.color });
         }
       } else if (type === 'turn_skipped') {
+        // ─── TURN SKIPPED ───
+
         // The held turn passed without a move: the armed Wall Breaker exit was
         // declined. The reducer clears the moves and moves the turn on; the engine wrote
         // the line naming the seat that skipped, and the frame carries it.
         setMoveLogs((prev) => withLog(prev, (state as { log?: LogEntry[] }).log));
       } else if (type === 'game_ended') {
+        // ─── GAME ENDED ───
         const e = state as { winner: PlayerColor; resultDetail: string };
         retroAudio.playUiBeep(1100, 0.3, 'sawtooth');
         // The winning seat is recorded as four pieces: its last move can still be
@@ -760,7 +854,7 @@ export function Game() {
           players: endedPlayers,
           abandoned: false,
         });
-        // A game can end on the goal that ended it, and that celebration is still playing — or, more
+        // A game can end on the goal that ended it, and that celebration is still playing, or, more
         // often, still ahead of the walk.
         const goalEndsAt = goalFxEndsAtRef.current;
         goalFxEndsAtRef.current = null;
@@ -772,6 +866,7 @@ export function Game() {
       }
     };
 
+    // ─── EVENT REGISTRATION ───
     // The roller caught their die (38.7).
     socket.on('dice_tapped', () => {
       if (!isRollingRef.current || rollStartRef.current != null) return;
@@ -870,8 +965,9 @@ export function Game() {
         engineErrorTimerRef.current = setTimeout(() => setEngineError(null), 6000);
       }
       // A refused roll must not leave the die spinning: the turn did not start, so
-      // there is nothing left to land.
-      resetRoll();
+      // there is nothing left to land. Only THIS device's roll is ours to cancel — a
+      // remote landing still owes the reducer its `dice_rolled` frame.
+      if (rollStartRef.current != null) resetRoll();
       pendingMoveRef.current = false;
     });
 
@@ -884,6 +980,7 @@ export function Game() {
     };
     socket.io.on('reconnect_failed', onReconnectFailed);
 
+    // ─── TEARDOWN ───
     return () => {
       window.removeEventListener('focus', revive);
       document.removeEventListener('visibilitychange', reviveOnVisible);
@@ -909,6 +1006,10 @@ export function Game() {
       animTimerRef.current = null;
       if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
       captureFxTimerRef.current = null;
+      if (moveSettleTimerRef.current) clearTimeout(moveSettleTimerRef.current);
+      moveSettleTimerRef.current = null;
+      if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+      moveFxWatchdogRef.current = null;
       if (goalFxTimerRef.current) clearTimeout(goalFxTimerRef.current);
       goalFxTimerRef.current = null;
       goalFxEndsAtRef.current = null;
@@ -959,39 +1060,6 @@ export function Game() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeMatch, isAbortModalOpen, isGameEnded]);
 
-  const movePiece = (pieceId: string) => {
-    // The clash overlay owns the board while the QTE (or its result card, which
-    // the engine freezes input for) is up.
-    if (viewRef.current.clash) return;
-    if (isRolling || isRollingRef.current || isMovingPieceRef.current || pendingMoveRef.current)
-      return;
-    // A Wall Breaker exit is only ever sent while the player has armed it. The
-    // board hides it from the tap targets too, so this is the second gate on the
-    // same rule and a stray tap can never spend a token.
-    const mine = viewRef.current.legalMoves.filter((m) => m.pieceId === pieceId);
-    if (mine.length > 0 && mine.every((m) => m.spendsWallBreakerToken) && !breakerArmed) return;
-    pendingMoveRef.current = true;
-    retroAudio.playUiBeep(640, 0.05);
-    socketRef.current?.emit('move_piece', pieceId);
-    // Safety net: if the server never responds (dropped socket, etc.), clear the
-    // guard so the next move is not blocked.
-    setTimeout(() => {
-      pendingMoveRef.current = false;
-    }, PENDING_MOVE_GUARD_MS);
-  };
-
-  const markReady = () => {
-    retroAudio.playUiBeep(1100, 0.1);
-    socketRef.current?.emit('player_ready');
-  };
-
-  // One press of this player's clash key. The overlay matches the key; the server
-  // proves ownership and applies the press cap, which discards a decoy pad press.
-  const clashInput = (key: string, count = 1) => socketRef.current?.emit('clash_input', key, count);
-  // Ends the cosmetic card. resultCardOpen keeps canRoll false until the engine's
-  // resultCardUntil, so the freeze follows the engine clock, not this timer.
-  const clearClash = () => dispatch({ type: 'clash_clear' });
-
   // The result card appeared: tell the engine when it will be done. The forecast is in this client's
   // clock and is sent once per card, so a chain reports each round. It gates nothing locally; the
   // engine's release frame is the authority.
@@ -1006,122 +1074,12 @@ export function Game() {
     socketRef.current?.emit('clash_card_hold', cardId, clashCardLength + CARD_HOLD_MARGIN_MS);
   }, [view.clashResult, clashCardLength]);
 
-  // The room rules travel as ONE object both ways, so a fifth rule is a field
-  // rather than a fifth positional boolean. The engine enforces host-only
-  // (MODIFIERS_HOST_ONLY) and echoes back what it actually persisted.
-  const updateModifiers = (rules: RoomRules) => socketRef.current?.emit('update_modifiers', rules);
-
-  // The key-shift row's own count. Re-enabling the mutator restores this instead of
-  // resetting to 1, while the room's canonical value stays `view.clashKeyShift` (the
-  // engine forces 0 when clash is off, so the view cannot remember the count for us).
-  const [clashShiftCount, setClashShiftCount] = useState<1 | 2>(1);
   useEffect(() => {
     if (view.clashKeyShift === 1 || view.clashKeyShift === 2)
       setClashShiftCount(view.clashKeyShift);
   }, [view.clashKeyShift]);
 
-  // A rule toggle replaces the whole object, so the field it moved is the only one
-  // that changes and the rest are echoed from the view rather than guessed.
-  const emitRule = (patch: Partial<RoomRules>) =>
-    updateModifiers({
-      clashEnabled: view.clashMode,
-      noSafeZones: view.noSafeZones,
-      freeExit: view.freeExit,
-      // The attack-animations flag rides every payload like the other rules.
-      captureFx: view.captureFx,
-      // The mutator's count rides every payload; the engine forces it to 0 while
-      // clash mode is off.
-      clashKeyShift: view.clashKeyShift,
-      ...patch,
-    });
-
-  // The key-shift row goes through the same door, so every rule row sends one
-  // complete object.
-  const emitKeyShift = (next: 0 | 1 | 2) => emitRule({ clashKeyShift: next });
-
-  const endGame = () => {
-    retroAudio.playExplosionSound();
-    // Two ways to end a room, and the room decides which (rows 2-4 of the leave/abort matrix): the
-    // host closing a waiting room calls the host-only route, which tears the room down for everybody,
-    // and everyone else leaves their own seat through the engine.
-    const current = activeMatchRef.current;
-    const isHostClosingWaitingRoom =
-      viewRef.current.status === 'waiting' &&
-      !!current?.gameId &&
-      !!user?.id &&
-      viewRef.current.hostId === user.id;
-    if (isHostClosingWaitingRoom) {
-      // Nobody is left to read a result card: the room is gone, so the page follows it
-      // out the way the Return-to-lobby control does.
-      void postApi(`/api/game/${current.gameId}/abort`, {})
-        .catch(() => undefined)
-        .then(() => {
-          setLastResult(null);
-          setShowResultsModal(false);
-          setActiveMatch(null);
-          navigate('/gamelobby');
-        });
-      return;
-    }
-    socketRef.current?.emit('end_game');
-
-    let players: ResultPlayer[] = toResultPlayers(viewRef.current.players);
-
-    if (players.length === 0 && Array.isArray(seats) && seats.length > 0) {
-      players = seatsAsResultPlayers(seats, user?.username ?? 'You');
-    }
-
-    if (
-      activeMatch?.mode === 'pvp' &&
-      activeMatch.playerCount &&
-      players.length > activeMatch.playerCount
-    ) {
-      players = players.slice(0, activeMatch.playerCount);
-    }
-
-    setLastResult({
-      // No champion: a room that did not finish has none, and naming the seat that
-      // held the turn crowned the player who had left.
-      winner: viewRef.current.winner ?? null,
-      resultDetail: 'abandoned',
-      mode: activeMatch?.mode ?? 'pvp',
-      playerCount: activeMatch?.playerCount ?? players.length,
-      players,
-      abandoned: true,
-    });
-    setShowResultsModal(true);
-  };
-
-  // Guest "Play again": a fresh mint with the same seats and rules. The Game
-  // component is keyed on gameId in App, so the new room remounts this page
-  // cleanly instead of inheriting the finished board's local state.
-  const playAgain = async () => {
-    if (!guestSetup) {
-      navigate('/guest');
-      return;
-    }
-    setPlayAgainError(null);
-    try {
-      const res = await postApi<{
-        gameId: string;
-        token: string;
-        engineUrl: string;
-        color: PlayerColor;
-        mode: 'pvp' | 'pve' | 'hotseat';
-        playerCount: number;
-        isGuest?: boolean;
-      }>('/api/match/guest', guestSetup);
-      setLastResult(null);
-      setShowResultsModal(false);
-      setActiveMatch({ ...res, isGuest: true });
-      navigate(`/game?gameId=${res.gameId}`);
-    } catch (error) {
-      // GUEST_LIMITED / GUEST_CAPACITY arrive localized. The card stays open so
-      // the message is read, not flashed away by a navigation.
-      setPlayAgainError(error instanceof Error ? error.message : t('lobby.createFailed'));
-    }
-  };
-
+  // ─── NO-MATCH GUARD ───
   // If no match credentials exist, redirect back to lobby
   if (!activeMatch) {
     return (
@@ -1186,6 +1144,148 @@ export function Game() {
     );
   }
 
+  // ─── ACTIONS ───
+  const movePiece = (pieceId: string) => {
+    // The clash overlay owns the board while the QTE (or its result card, which
+    // the engine freezes input for) is up.
+    if (viewRef.current.clash) return;
+    if (isRolling || isRollingRef.current || isMovingPieceRef.current || pendingMoveRef.current)
+      return;
+    // A Wall Breaker exit is only ever sent while the player has armed it. The
+    // board hides it from the tap targets too, so this is the second gate on the
+    // same rule and a stray tap can never spend a token.
+    const mine = viewRef.current.legalMoves.filter((m) => m.pieceId === pieceId);
+    if (mine.length > 0 && mine.every((m) => m.spendsWallBreakerToken) && !breakerArmed) return;
+    pendingMoveRef.current = true;
+    retroAudio.playUiBeep(640, 0.05);
+    socketRef.current?.emit('move_piece', pieceId);
+    // Safety net: if the server never responds (dropped socket, etc.), clear the
+    // guard so the next move is not blocked.
+    setTimeout(() => {
+      pendingMoveRef.current = false;
+    }, PENDING_MOVE_GUARD_MS);
+  };
+
+  const markReady = () => {
+    retroAudio.playUiBeep(1100, 0.1);
+    socketRef.current?.emit('player_ready');
+  };
+
+  // One press of this player's clash key. The overlay matches the key; the server
+  // proves ownership and applies the press cap, which discards a decoy pad press.
+  const clashInput = (key: string, count = 1) => socketRef.current?.emit('clash_input', key, count);
+  // Ends the cosmetic card. resultCardOpen keeps canRoll false until the engine's
+  // resultCardUntil, so the freeze follows the engine clock, not this timer.
+  const clearClash = () => dispatch({ type: 'clash_clear' });
+
+  // The room rules travel as ONE object both ways, so a fifth rule is a field
+  // rather than a fifth positional boolean. The engine enforces host-only
+  // (MODIFIERS_HOST_ONLY) and echoes back what it actually persisted.
+  const updateModifiers = (rules: RoomRules) => socketRef.current?.emit('update_modifiers', rules);
+
+  // A rule toggle replaces the whole object, so the field it moved is the only one
+  // that changes and the rest are echoed from the view rather than guessed.
+  const emitRule = (patch: Partial<RoomRules>) =>
+    updateModifiers({
+      clashEnabled: view.clashMode,
+      noSafeZones: view.noSafeZones,
+      freeExit: view.freeExit,
+      // The attack-animations flag rides every payload like the other rules.
+      captureFx: view.captureFx,
+      // The mutator's count rides every payload; the engine forces it to 0 while
+      // clash mode is off.
+      clashKeyShift: view.clashKeyShift,
+      ...patch,
+    });
+
+  // The key-shift row goes through the same door, so every rule row sends one
+  // complete object.
+  const emitKeyShift = (next: 0 | 1 | 2) => emitRule({ clashKeyShift: next });
+
+  const endGame = () => {
+    retroAudio.playExplosionSound();
+    // Two ways to end a room, and the room decides which (rows 2-4 of the leave/abort matrix): the
+    // host closing a waiting room calls the host-only route, which tears the room down for everybody,
+    // and everyone else leaves their own seat through the engine.
+    const current = activeMatchRef.current;
+    const isHostClosingWaitingRoom =
+      viewRef.current.status === 'waiting' &&
+      !!current?.gameId &&
+      !!user?.id &&
+      viewRef.current.hostId === user.id;
+    if (isHostClosingWaitingRoom) {
+      // Nobody is left to read a result card: the room is gone, so the page follows it
+      // out the way the Return-to-lobby control does.
+      void postApi(`/api/game/${current.gameId}/abort`, {})
+        .catch(() => undefined)
+        .then(() => {
+          setLastResult(null);
+          setShowResultsModal(false);
+          setActiveMatch(null);
+          navigate('/gamelobby');
+        });
+      return;
+    }
+    socketRef.current?.emit('end_game');
+
+    let players: ResultPlayer[] = toResultPlayers(viewRef.current.players);
+
+    if (players.length === 0 && Array.isArray(seats) && seats.length > 0) {
+      players = seatsAsResultPlayers(seats, user?.username ?? 'You');
+    }
+
+    if (
+      activeMatch.mode === 'pvp' &&
+      activeMatch.playerCount &&
+      players.length > activeMatch.playerCount
+    ) {
+      players = players.slice(0, activeMatch.playerCount);
+    }
+
+    setLastResult({
+      // No champion: a room that did not finish has none, and naming the seat that
+      // held the turn crowned the player who had left.
+      winner: viewRef.current.winner ?? null,
+      resultDetail: 'abandoned',
+      mode: activeMatch.mode ?? 'pvp',
+      playerCount: activeMatch.playerCount ?? players.length,
+      players,
+      abandoned: true,
+    });
+    setShowResultsModal(true);
+  };
+
+  // Guest "Play again": a fresh mint with the same seats and rules. The Game
+  // component is keyed on gameId in App, so the new room remounts this page
+  // cleanly instead of inheriting the finished board's local state.
+  const playAgain = async () => {
+    if (!guestSetup) {
+      navigate('/guest');
+      return;
+    }
+    setPlayAgainError(null);
+    try {
+      const res = await postApi<{
+        gameId: string;
+        token: string;
+        engineUrl: string;
+        color: PlayerColor;
+        mode: 'pvp' | 'pve' | 'hotseat';
+        playerCount: number;
+        isGuest?: boolean;
+      }>('/api/match/guest', guestSetup);
+      setLastResult(null);
+      setShowResultsModal(false);
+      setActiveMatch({ ...res, isGuest: true });
+      navigate(`/game?gameId=${res.gameId}`);
+    } catch (error) {
+      // GUEST_LIMITED / GUEST_CAPACITY arrive localized. The card stays open so
+      // the message is read, not flashed away by a navigation.
+      setPlayAgainError(error instanceof Error ? error.message : t('lobby.createFailed'));
+    }
+  };
+
+  // ─── DERIVED RENDER STATE ───
   const isHotseat = activeMatch.mode === 'hotseat';
   // Waiting-for-reconnect banner: either the engine set `paused` (a PvP player
   // dropped during their own turn), or the turn is parked on a disconnected seat
@@ -1222,7 +1322,10 @@ export function Game() {
     view.legalMoves.length === 0 &&
     !animatingPiece &&
     !isMovingPiece &&
-    !captureFx;
+    !captureFx &&
+    // A die already in the air (this device's or another seat's) is not a roll
+    // opportunity. The ROLL button's own `isOwnRoll` only covers a local die.
+    !isRolling;
   canRollRef.current = canRoll;
   // The roll THIS device started, as against one it is only watching. `isRolling` drives the die for
   // both, but the ROLL button and the status line belong to the local roll: a remote die must not
@@ -1264,11 +1367,9 @@ export function Game() {
     (isPausedForReconnect && pausedOwnerName
       ? t('game.pausedForReconnectDetail', { name: pausedOwnerName })
       : null);
-  // The tablet has no corner band to speak in, and a notice in flow would make the
-  // measured header taller and shrink the board for its dwell. Anchor it over the
-  // turn pill instead: the pill still holds the header's height, the notice covers
-  // it, and the board's 480 px floor never moves. Desktop uses the band; the
-  // stacked layout keeps the notice in flow below the pill.
+  // The tablet has no corner band, and a notice in flow would make the measured
+  // header taller. Anchor it over the pill instead, so the header keeps its height
+  // and the board's 480 px floor never moves; the stacked layout keeps it in flow.
   const marqueeOverlaysPill = fittedLayout && !cornerBanner;
   // The notice's one box, placed differently in the two layouts (20.5).
   const statusMarqueeBox =
@@ -1359,6 +1460,7 @@ export function Game() {
     }
   };
 
+  // ─── MODALS AND RENDER ───
   const gameModals = {
     t,
     activeMatch,
@@ -1423,14 +1525,9 @@ export function Game() {
             } as CSSProperties
           }
         >
-          {/* Hero Telemetry & Badge Bar. One flex row since 20.5: the title centred on the
-              page with the room's own clock and code in its right corner, the turn pill
-              under the title, and the marquee *between* those two when it has something to
-              say, so a notice costs the card no height. The header's own padding is the
-              frame anchor — 5px over the title, 5px under the pill — and every gap inside
-              is relative to those two, so nothing grows into the border. The row also
-              carries a floor that scales with the viewport height, and spends what the floor
-              leaves over *between* the anchors rather than under them. */}
+          {/* Hero telemetry and badge bar: title, clock and code, then the turn pill,
+              with any notice between them so it costs the card no height. The header's
+              padding is the frame anchor, and the row floor spends slack between anchors. */}
           <GameHeader
             headerRef={headerRef}
             compactFit={compactFit}
@@ -1449,10 +1546,9 @@ export function Game() {
             t={t}
           />
 
-          {/* Main Tactical Grid Layout. The columns stretch to the row's height rather
-              than starting at the top (20.4): the board column is the tall one, and its
-              CONTROLS & SETTINGS row is what the left column's feed now reaches, so the
-              room ends on one line instead of two. */}
+          {/* Main tactical grid: columns stretch to the row's height (20.4), so the
+              board column sets the line and the left column's feed reaches its
+              CONTROLS & SETTINGS row instead of ending above it. */}
           <main
             className="game-tactical-grid grid grid-cols-1 gap-4 xl:grid-cols-[285px_1fr_285px] xl:gap-[var(--game-gap)] 2xl:grid-cols-[310px_1fr_310px]"
             style={

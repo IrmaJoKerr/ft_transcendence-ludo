@@ -30,6 +30,11 @@ export function useRollController({
 }) {
   const [isRolling, setIsRolling] = useState(false);
   const isRollingRef = useRef(false);
+  // True while ANY die is in the air, including an opponent's or a bot's. `isRollingRef`
+  // stays this device's ownership flag (the `piece_moved` roll wait and the catch handler
+  // depend on that meaning); this second ref is only the tap gate, so a tap inside the
+  // same render that received a remote `dice_rolled` cannot read the die as at rest.
+  const remoteRollRef = useRef(false);
   // One roll's clock, in refs: the tap window opens at the tap and closes when SPIN ends, so
   // no tap is judged against a stale render. `rollStartRef` stays null for a roll this device
   // did not start, keeping opponent and bot dice un-tap-able.
@@ -77,6 +82,7 @@ export function useRollController({
     rollValueRef.current = null;
     rollSpinMsRef.current = DICE_SPIN_MAX_MS;
     isRollingRef.current = false;
+    remoteRollRef.current = false;
     setIsRolling(false);
     setDieTapAt(null);
     // The die now rests on the face the reducer is being handed in the same batch, so the
@@ -91,6 +97,7 @@ export function useRollController({
       !canRollRef.current ||
       isRolling ||
       isRollingRef.current ||
+      remoteRollRef.current ||
       isMovingPieceRef.current ||
       pendingMoveRef.current ||
       performance.now() < flashCardGuardUntilRef.current
@@ -112,6 +119,7 @@ export function useRollController({
     // ceiling are one number (38.E).
     rollSpinMsRef.current =
       DICE_SPIN_MIN_MS + Math.round(Math.random() * (DICE_SPIN_MAX_MS - DICE_SPIN_MIN_MS));
+    remoteRollRef.current = false;
     isRollingRef.current = true;
     setIsRolling(true);
     setDieTapAt(null);
@@ -145,11 +153,24 @@ export function useRollController({
     );
   };
 
+  // The remote die's equivalent of the local no-answer guard. A landing timer that is
+  // ever lost must not leave `isRolling` (and therefore the turn pill and ROLL) up.
+  const armRemoteLandGuard = () => {
+    if (rollAnswerGuardRef.current != null) clearTimeout(rollAnswerGuardRef.current);
+    rollAnswerGuardRef.current = setTimeout(
+      () => {
+        rollAnswerGuardRef.current = null;
+        if (remoteRollRef.current) resetRoll();
+      },
+      diceRollMs(DICE_SPIN_MAX_MS) + DICE_BRAKE_ARM_MS,
+    );
+  };
+
   // The die's one handler, three states: at rest it starts a roll, a spinning roll THIS device
   // started catches the die once the acts are armed, anything else is ignored (another seat's roll,
   // a tap inside the arming window, a roll already caught).
   const tapDie = () => {
-    if (!isRollingRef.current) {
+    if (!isRollingRef.current && !remoteRollRef.current) {
       beginRoll();
       return;
     }
@@ -196,6 +217,7 @@ export function useRollController({
   return {
     isRolling,
     isRollingRef,
+    remoteRollRef,
     rollStartRef,
     rollBrakeAtRef,
     rollLandAtRef,
@@ -209,6 +231,7 @@ export function useRollController({
     beginRoll,
     resetRoll,
     scheduleLand,
+    armRemoteLandGuard,
     tapDie,
     clearRollTimers,
     setIsRolling,

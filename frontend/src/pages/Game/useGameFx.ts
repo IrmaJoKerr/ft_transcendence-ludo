@@ -83,6 +83,11 @@ export function useGameFx({
   const goalFxEndsAtRef = useRef<number | null>(null);
   const goalFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const captureFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The move's own settle timer. It MUST be separate from `captureFxTimerRef`: the
+  // clash-card handoff below replaces the burst timer, and when both lived in one ref
+  // that replacement cancelled the only callback that lowered `isMovingPiece`, leaving
+  // the turn pill and ROLL gated forever after a capture card.
+  const moveSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The board burst a clash card is holding back: set when the settling move lands,
   // fired `CAPTURE_FX_AFTER_CARD_MS` after the card goes (see the `view.clash` effect).
   const pendingCardBurstRef = useRef<{ color: string; to: number } | null>(null);
@@ -180,6 +185,30 @@ export function useGameFx({
     return () => clearTimeout(timer);
   }, [view.clash]);
 
+  // Lower only the gates that can hold ROLL: the walk, the settle and the capture
+  // burst. The clash card's held burst is deliberately untouched, so a watchdog that
+  // fires while the card is still up does not eat the card's own effect.
+  const clearMoveGate = () => {
+    if (animTimerRef.current) clearInterval(animTimerRef.current);
+    if (moveSettleTimerRef.current) clearTimeout(moveSettleTimerRef.current);
+    animTimerRef.current = null;
+    moveSettleTimerRef.current = null;
+    setAnimatingPiece(null);
+    setIsMovingPiece(false);
+    setCaptureFx(null);
+  };
+
+  // Drop every local part of a move's presentation and put the flags back at rest.
+  // Used by an authoritative join snapshot: whatever frame was missed, the next state
+  // read must not stay gated by a dead animation.
+  const clearMoveFx = () => {
+    clearMoveGate();
+    if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
+    captureFxTimerRef.current = null;
+    pendingCardBurstRef.current = null;
+    setCardCaptureFx(null);
+  };
+
   return {
     moveLogs,
     setMoveLogs,
@@ -195,6 +224,9 @@ export function useGameFx({
     captureFx,
     setCaptureFx,
     captureFxTimerRef,
+    moveSettleTimerRef,
+    clearMoveGate,
+    clearMoveFx,
     cardCaptureFx,
     setCardCaptureFx,
     pendingCardBurstRef,
