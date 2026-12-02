@@ -1,4 +1,4 @@
-// ── Geometry ─────────────────────────────────────────────────────────────────
+// ─── GEOMETRY ───
 // One fixed stage for every act and both cards (D28): the box never changes size, only
 // what is drawn in it and where each act's centre falls.
 export const VB_W = 240;

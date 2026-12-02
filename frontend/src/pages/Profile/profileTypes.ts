@@ -122,6 +122,13 @@ export type MatchHistory = {
 // pages have somewhere to go.
 export const HISTORY_PAGE_SIZE = 20;
 
+// One achievement's server report: absent until the account touches it, which is
+// why `getAchievementReport` returns `undefined` rather than a zeroed row.
+export type AchievementReport = { unlocked: boolean; progress: number; target: number };
+
+// The backend sends one report per key the account has touched.
+export type AchievementsResponse = Record<string, AchievementReport>;
+
 export type Friend = {
   id: string;
   username: string;
