@@ -15,8 +15,6 @@ import {
   CAPTURE_CARD_GRACE_MS,
   CAPTURE_CARD_MS,
   CARD_HOLD_MARGIN_MS,
-  DICE_ROLL_ANIM_MS,
-  DICE_SPIN_MAX_MS,
   MOVE_STEP_ANIM_MS,
 } from '../../__shared__/timing.constants';
 import {
@@ -24,9 +22,13 @@ import {
   RESULTS_MODAL_DELAY_MS,
   MOVE_FX_WATCHDOG_MS,
   clashCardMs,
-  diceLandAt,
+  diceRollMs,
+  fallbackRollPlan,
   goalCelebrationMs,
 } from '../../game/timing';
+import { isRollPlan } from '../../__shared__/roll.types';
+
+type DiceTapEvent = { rollId?: unknown; elapsedMs?: unknown; flops?: unknown };
 import { navigate } from '../../router';
 import { connectSocket } from '../../socket';
 import type { RoomRules } from '../../socket';
@@ -278,22 +280,22 @@ export function Game() {
     isRollingRef,
     remoteRollRef,
     rollStartRef,
-    rollBrakeAtRef,
+    rollBeganAtRef,
     rollLandAtRef,
     rollLandFnRef,
-    rollValueRef,
-    rollSpinMsRef,
+    rollPlan,
+    rollPlanRef,
     dieTapAt,
-    setDieTapAt,
+    dieTapFlops,
     rollFace,
     setRollFace,
     beginRoll,
+    beginRemoteRoll,
+    adoptLocalRoll,
+    applyRemoteTap,
     resetRoll,
-    scheduleLand,
-    armRemoteLandGuard,
     tapDie,
     clearRollTimers,
-    setIsRolling,
   } = useRollController({
     canRollRef,
     flashCardGuardUntilRef,
@@ -579,10 +581,14 @@ export function Game() {
           bonusRoll: boolean;
           forfeited?: boolean;
           log?: LogEntry[];
+          roll?: unknown;
         };
         retroAudio.playLaserSound();
         const arrivedAt = performance.now();
         rollSupersededRef.current = false;
+        // The engine's plan is authoritative. An older engine that sends none gets the
+        // shared human fallback, so a mixed deploy still lands on the same total.
+        const plan = isRollPlan(e.roll) ? e.roll : fallbackRollPlan();
         // The face FLOP settles on, handed to the die now: the reducer takes the frame at
         // the landing, so `view.diceValue` is still the previous face while the die turns.
         setRollFace(e.value);
@@ -603,21 +609,14 @@ export function Game() {
         rollLandFnRef.current = land;
         const start = rollStartRef.current;
         if (start == null) {
-          // A roll this device did not start (an opponent's or a bot's): the die plays
-          // the untapped acts at the ceiling, which is the room's one landing instant:
-          // the roller's own drawn spin can only land earlier, never later (38.8).
-          rollSpinMsRef.current = DICE_SPIN_MAX_MS;
-          remoteRollRef.current = true;
-          setIsRolling(true);
-          scheduleLand(arrivedAt + DICE_ROLL_ANIM_MS);
-          armRemoteLandGuard();
+          // A roll this device did not start (an opponent's or a bot's): the frame carries
+          // the plan, and this watcher's clock begins at its arrival.
+          beginRemoteRoll(plan, e.value, arrivedAt);
           return;
         }
-        // This device's roll. A catch already taken means the die is playing the acute
-        // branch; either way only WHEN it lands changes, never the face.
-        remoteRollRef.current = false;
-        rollValueRef.current = e.value;
-        scheduleLand(diceLandAt(start, rollSpinMsRef.current, arrivedAt, rollBrakeAtRef.current));
+        // This device's roll. The plan is adopted in the candidate slot; the boundary
+        // commit decides whether it or the fallback shapes the spin.
+        adoptLocalRoll(plan, e.value, arrivedAt);
         return;
       }
 
@@ -666,10 +665,12 @@ export function Game() {
         // What is left of a spin in flight. Measured here rather than where the walk is
         // scheduled, because the celebration's end is dated below and the roll's tail is part
         // of it.
-        const rollWait = !isRollingRef.current
+        const rollWait = !(isRollingRef.current || remoteRollRef.current)
           ? 0
           : rollLandAtRef.current == null
-            ? DICE_ROLL_ANIM_MS
+            ? rollPlanRef.current
+              ? diceRollMs(rollPlanRef.current)
+              : 0
             : Math.max(0, rollLandAtRef.current - performance.now());
         // The move owns the flags for at most its roll tail, its walk and the longer
         // settle (600 on a capture). Past that the watchdog lowers them: a lost settle
@@ -867,10 +868,10 @@ export function Game() {
     };
 
     // ─── EVENT REGISTRATION ───
-    // The roller caught their die (38.7).
-    socket.on('dice_tapped', () => {
-      if (!isRollingRef.current || rollStartRef.current != null) return;
-      setDieTapAt(performance.now());
+    // The roller caught their die: watchers apply the roller's absolute flop count, while
+    // the roller's own echo is ignored (it already played the branch locally).
+    socket.on('dice_tapped', (e: DiceTapEvent) => {
+      applyRemoteTap(e);
     });
 
     socket.on('state_update', handleEngineEvent);
@@ -1669,9 +1670,10 @@ export function Game() {
               tapDie={tapDie}
               rollFace={rollFace}
               isRolling={isRolling}
-              rollStart={rollStartRef.current}
-              rollSpinMs={rollSpinMsRef.current}
+              rollStart={rollStartRef.current ?? rollBeganAtRef.current}
+              rollPlan={rollPlan}
               dieTapAt={dieTapAt}
+              dieTapFlops={dieTapFlops}
               beginRoll={beginRoll}
               canOfferWallBreak={canOfferWallBreak}
               breakerArmed={breakerArmed}

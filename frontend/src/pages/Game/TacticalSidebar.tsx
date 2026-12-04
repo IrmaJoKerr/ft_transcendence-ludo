@@ -4,6 +4,7 @@ import { Die } from '../../components/Die';
 import { RoomRuleToggle } from '../../components/RoomRuleToggle';
 import type { GameViewState } from '../../game/reducer';
 import type { LogEntry, PlayerColor } from '../../game/types';
+import type { RollPlan } from '../../__shared__/roll.types';
 import type { RoomRules } from '../../socket';
 import type { ActiveMatch } from '../../store';
 import {
@@ -36,8 +37,9 @@ type TacticalSidebarProps = {
   rollFace: number | null;
   isRolling: boolean;
   rollStart: number | null;
-  rollSpinMs: number;
+  rollPlan: RollPlan | null;
   dieTapAt: number | null;
+  dieTapFlops: number | null;
   beginRoll: () => void;
   canOfferWallBreak: boolean;
   breakerArmed: boolean;
@@ -50,7 +52,7 @@ type TacticalSidebarProps = {
 export function TacticalSidebar({
   t, view, activeMatch, isMyTurn, effectiveTurn, markReady, emitRule, emitKeyShift,
   clashShiftCount, setClashShiftCount, isOwnRoll, canRoll, tapDie, rollFace, isRolling,
-  rollStart, rollSpinMs, dieTapAt, beginRoll, canOfferWallBreak, breakerArmed,
+  rollStart, rollPlan, dieTapAt, dieTapFlops, beginRoll, canOfferWallBreak, breakerArmed,
   toggleWallBreakArm, moveLogContainerRef, moveLogs, renderLog,
 }: TacticalSidebarProps) {
   return (
@@ -364,8 +366,9 @@ export function TacticalSidebar({
                           value={rollFace ?? view.diceValue ?? 0}
                           rolling={isRolling}
                           startAt={rollStart}
-                          spinMs={rollSpinMs}
+                          plan={rollPlan}
                           tappedAt={dieTapAt}
+                          tappedFlops={dieTapFlops}
                         />
                       </button>
                     </div>

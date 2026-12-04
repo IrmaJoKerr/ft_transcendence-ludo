@@ -1,3 +1,5 @@
+import type { RollPlan } from './__shared__/roll.types';
+
 export type PlayerColor = 'red' | 'green' | 'yellow' | 'blue';
 export type PlayerStatus = 'active' | 'exited' | 'inactive' | 'disconnected';
 // Why a seat left. Every reason here marks the seat exited: a waiting-room leave is
@@ -386,6 +388,9 @@ export type GameEvent =
       forfeited?: boolean;
       // The lines this roll added to the log, so a live client never re-derives them.
       log?: LogEntry[];
+      // The authoritative act plan for this roll. Every client plays this one, and the
+      // bot scheduler waits its `totalMs`; it cannot move the face or a move.
+      roll: RollPlan;
     }
   // A settled move, plain or clash-resolved. Carries the seat that holds the turn after
   // the outcome, so no client predicts the rotation; the engine has already advanced,
@@ -484,7 +489,19 @@ export type GameEvent =
   | { type: 'clash_press'; gameId: string; color: PlayerColor; presses: number }
   // The roller caught their spinning die. Cosmetic and seat-only: no face or landing can
   // move, so there is no ack or reducer, and the client's acts are the whole frame.
-  | { type: 'dice_tapped'; gameId: string; color: PlayerColor }
+  | {
+      type: 'dice_tapped';
+      gameId: string;
+      color: PlayerColor;
+      // Which roll the tap belongs to; a watcher drops a tap for any other roll.
+      rollId: string;
+      // The roller's own clock, measured from the plan's start. Telemetry and a late
+      // guard: the accepted branch itself rides `flops`.
+      elapsedMs: number;
+      // The roller's ABSOLUTE accepted flop count after the fit rule. A watcher applies
+      // this number rather than recomputing a decision from its own later clock.
+      flops: number;
+    }
   | {
       type: 'clash_result';
       gameId: string;

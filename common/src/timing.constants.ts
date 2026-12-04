@@ -52,15 +52,32 @@ export const MOVE_STEP_ANIM_MS = 180; // one board step of the path animation
 
 // --- the die's acts ------------------------------------------------------------
 // Accelerate, draw the spin, then slow and flop; a tap uses an acute branch.
-// Lengths are generous and retunable; `DICE_ROLL_ANIM_MS` is the widest-spin ceiling.
+// These are the acts every plan is made of. A roll's actual spin and flop lengths are
+// resolved into its `RollPlan`, so two rolls can share the acts but not their totals.
 export const DICE_ACCEL_MS = 320; // flat, then onto its axis, from the face already showing
-export const DICE_SPIN_MIN_MS = 1800; // the initial spin, shortest draw
-export const DICE_SPIN_MAX_MS = 2200; // and longest: the tap window's far edge
 export const DICE_ACUTE_MS = 760; // a tap's own act, fixed, so the tap always reads
 export const DICE_SLOWDOWN_MS = 560; // the standard slowdown into the flop
 export const DICE_ACUTE_SLOWDOWN_MS = Math.round(DICE_SLOWDOWN_MS * 0.75); // the tapped one: 420
-export const DICE_FLOP_MS = 620; // the tumbling settle onto the face the engine sent
-export const DICE_ROLL_ANIM_MS = DICE_ACCEL_MS + DICE_SPIN_MAX_MS + DICE_SLOWDOWN_MS + DICE_FLOP_MS; // the ceiling: 3.70 s
+
+// --- the per-roll plan ---------------------------------------------------------
+// One plan per roll: the engine draws the spin, flop count, direction and lengths,
+// then broadcasts them on `dice_rolled`. The flop budget comes out of the spin, so a
+// roll's total is fixed whatever it drew.
+export const DICE_PLAN_VERSION = 1;
+export const DICE_PLAN_HUMAN_TOTAL_MS = 3100; // a human roll: 320 + spin + 560 + 200 * flops
+export const DICE_PLAN_PVE_BOT_TOTAL_MS = 2000; // the watched PvE bot roll, gated to `isBot`
+export const DICE_PLAN_FLOP_MS = 200; // one planned flop's budget
+export const DICE_PLAN_HUMAN_MAX_FLOPS = 2; // 0-2 for a human roll
+export const DICE_PLAN_PVE_BOT_MAX_FLOPS = 1; // 0-1 for a PvE bot roll
+export const DICE_PLAN_HUMAN_SPIN_TURNS = 4; // the human spin's quarter-turn count
+export const DICE_PLAN_PVE_BOT_SPIN_TURNS = 2; // 2 turns at 2 s keeps the rattle readable
+
+// Legacy die constants. They describe the pre-plan acts and are kept only as the
+// fallback vocabulary the new plan replaced; no live path draws a roll from them.
+export const DICE_SPIN_MIN_MS = 1800;
+export const DICE_SPIN_MAX_MS = 2200;
+export const DICE_FLOP_MS = 620;
+export const DICE_ROLL_ANIM_MS = DICE_ACCEL_MS + DICE_SPIN_MAX_MS + DICE_SLOWDOWN_MS + DICE_FLOP_MS; // 3.70 s
 
 // --- the room's own window -----------------------------------------------------
 // Idle life of a room's Redis state and chat keys, re-armed on every save. It is a backstop,

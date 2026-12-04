@@ -88,7 +88,7 @@ and are never edited; `node scripts/sync-shared.mjs --check` fails on drift.
 | File | Holds |
 |---|---|
 | [`common/src/chat.constants.ts`](../common/src/chat.constants.ts) | `CHAT_MAX_CHARS` 300, `CHAT_COOLDOWN_MS` 2000, `CHAT_HISTORY` 500, `GAME_CHAT_MAX_LINES` 1000, `GAME_CHAT_FALLBACK_LINES` 400, `GAME_CHAT_TTL_S` 10800 (imported from `timing.constants`), and `chatLength()` |
-| [`common/src/timing.constants.ts`](../common/src/timing.constants.ts) | the thirty-two both builds count, plus the room's idle window: `CLASH_ANNOUNCE_MS` 1500, `CLASH_COUNTDOWN_MS` 3000, `CLASH_PRESS_MS` 5000, `SCENE_ATTACK_MS` 700, `SCENE_WALL_BEAT_MS` 900 (a wall's own beat, after the impact), `SCENE_WALL_ATTACK_MS` 1600 (a wall's attack act), `SCENE_JAIL_MS` 1000, `SCENE_CLOUD_MS` 1400 (the breach's own act), `RESULT_FX_MS` 1700 (the sum of the two acts every card has), `RESULT_HEADLINE_READ_MS` 1000, `CLASH_RESULT_MS` 2700 (the scene + the read window), `CLASH_WALL_RESULT_MS` 3600 (that card + the beat), `CLASH_BREACH_RESULT_MS` 4000 (a wall's attack + cloud + jail, no read window), `CLASH_TEXT_ONLY_MS` 1400 (the card with the acts switched off), `CARD_HOLD_MARGIN_MS` 200 (the receipt's one-way trip, and the slack on a card nobody sits on), `CAPTURE_CARD_HOLD_MS` 210, `CAPTURE_CARD_FADE_MS` 300, `CAPTURE_CARD_MS` 2210 (the gesture + the hold + the fade), `CAPTURE_CARD_GRACE_MS` 150, `GOAL_FX_MS` 900 (the goal's confetti), `GOAL_CARD_MS` 1100 (the ramp card's hold), `GOAL_CARD_FADE_MS` 300, `GOAL_CARD_TOTAL_MS` 1400 (that card all told), `MOVE_STEP_ANIM_MS` 180, then the die's acts (38): `DICE_ACCEL_MS` 320, `DICE_SPIN_MIN_MS` 1800, `DICE_SPIN_MAX_MS` 2200, `DICE_ACUTE_MS` 760, `DICE_SLOWDOWN_MS` 560, `DICE_ACUTE_SLOWDOWN_MS` 420, `DICE_FLOP_MS` 620, `DICE_ROLL_ANIM_MS` 3700 (the acts added up at the widest spin: the roll's one ceiling, and the pause a bot's next action waits out), `GAME_STATE_TTL_S` 10800 (the room's own idle window: the one number no animation reads; the engine's `game:<id>` state, the backend's `match:<id>` record and both chat keys all live this long) |
+| [`common/src/timing.constants.ts`](../common/src/timing.constants.ts) | the shared timing constants both builds count, plus the room's idle window: `CLASH_ANNOUNCE_MS` 1500, `CLASH_COUNTDOWN_MS` 3000, `CLASH_PRESS_MS` 5000, `SCENE_ATTACK_MS` 700, `SCENE_WALL_BEAT_MS` 900 (a wall's own beat, after the impact), `SCENE_WALL_ATTACK_MS` 1600 (a wall's attack act), `SCENE_JAIL_MS` 1000, `SCENE_CLOUD_MS` 1400 (the breach's own act), `RESULT_FX_MS` 1700 (the sum of the two acts every card has), `RESULT_HEADLINE_READ_MS` 1000, `CLASH_RESULT_MS` 2700 (the scene + the read window), `CLASH_WALL_RESULT_MS` 3600 (that card + the beat), `CLASH_BREACH_RESULT_MS` 4000 (a wall's attack + cloud + jail, no read window), `CLASH_TEXT_ONLY_MS` 1400 (the card with the acts switched off), `CARD_HOLD_MARGIN_MS` 200 (the receipt's one-way trip, and the slack on a card nobody sits on), `CAPTURE_CARD_HOLD_MS` 210, `CAPTURE_CARD_FADE_MS` 300, `CAPTURE_CARD_MS` 2210 (the gesture + the hold + the fade), `CAPTURE_CARD_GRACE_MS` 150, `GOAL_FX_MS` 900 (the goal's confetti), `GOAL_CARD_MS` 1100 (the ramp card's hold), `GOAL_CARD_FADE_MS` 300, `GOAL_CARD_TOTAL_MS` 1400 (that card all told), `MOVE_STEP_ANIM_MS` 180, then the die's acts (38): `DICE_ACCEL_MS` 320, `DICE_ACUTE_MS` 760, `DICE_SLOWDOWN_MS` 560, `DICE_ACUTE_SLOWDOWN_MS` 420, then the per-roll plan (52): `DICE_PLAN_VERSION` 1, `DICE_PLAN_HUMAN_TOTAL_MS` 3100, `DICE_PLAN_PVE_BOT_TOTAL_MS` 2000, `DICE_PLAN_FLOP_MS` 200, `DICE_PLAN_HUMAN_MAX_FLOPS` 2, `DICE_PLAN_PVE_BOT_MAX_FLOPS` 1, `DICE_PLAN_HUMAN_SPIN_TURNS` 4, `DICE_PLAN_PVE_BOT_SPIN_TURNS` 2; `DICE_SPIN_MIN_MS` 1800, `DICE_SPIN_MAX_MS` 2200, `DICE_FLOP_MS` 620 and `DICE_ROLL_ANIM_MS` 3700 are legacy and no live path draws from them, `GAME_STATE_TTL_S` 10800 (the room's own idle window: the one number no animation reads; the engine's `game:<id>` state, the backend's `match:<id>` record and both chat keys all live this long) |
 | [`common/src/clash.constants.ts`](../common/src/clash.constants.ts) | `CLASH_TAP_COUNT` 1.5: one tablet tap is worth this many engine presses, shared by the touch pad and the server-side press clamp; `STARTING_WALL_BREAKER_TOKENS` 1 and `WALL_BREAKER_TOKEN_CAP` 3: the Wall Breaker hand |
 
 **The rule for the folder** is "would someone tune it, and does a second build read it?" Three answers:
@@ -268,7 +268,7 @@ turn is comparable.
 | [Safe-zone landing (inline)](../backend/app/ludo-engine/src/bot.ts) | +500 | only when entering a safe square from the track |
 | [Progress (inline)](../backend/app/ludo-engine/src/bot.ts) | `to × 10` | distance along the journey |
 | [Base exit (inline)](../backend/app/ludo-engine/src/bot.ts) | +100 | any move out of the base |
-| [Move delay (inline)](../backend/app/ludo-engine/src/bot.ts) | 1200 ms | the pause after the roll before the bot moves, so the client's dice spin has finished |
+| [`roll.totalMs`](../backend/app/ludo-engine/src/bot.ts) | 3100 / 2000 ms | the exact plan the bot waits out after its roll before moving: the same instant every client lands on, never a flat guess |
 
 No positional move scores above 1560, which is why a token-priced wall break is a decision rather than
 a formality: 600 beats a plain advance, 1200 also beats a safe zone and a jail exit, and 1560 only ties
@@ -817,26 +817,27 @@ ahead of the flip rather than on it, so the flip keeps its own three cues.
 | [`CAPTURE_FX_CARD_OPACITY`](../frontend/src/game/timing.ts) | 0.7 | the burst as it reads over the clash result card |
 | [`CAPTURE_FX_AFTER_CARD_MS`](../frontend/src/game/timing.ts) | 50 | beat between the card leaving and the board's real burst |
 
-**The die's landing: `diceLandAt(start, spinMs, valueAt, brakeAt)`** is the whole clamp, and the
-acts it is added up from are the shared ones (38.4). The two totals are the client's only sums:
+**The die's plan: `RollPlan`** is shared, and it is the one place a roll's presentation is decided. `dice_rolled` carries it beside `value`; the face remains the engine's. A plan spells out `id`, `version`, `kind`, `totalMs`, `accelMs`, `spinMs`, `slowdownMs`, `acuteMs`, `acuteSlowdownMs`, `spinTurns` and `flops: { count, max, dir, lengths }`. The flop budget is carved out of the spin, so a draw changes the spin, never the landing instant.
 
-- no catch → `max(valueAt, start + 320 + spinMs + 560 + 620)`: 3300 to 3700 by the draw
-- a catch → `max(valueAt, min(the untapped end, brakeAt + 760 + 420 + 620))`: 1800 from the catch
+- **Human:** `3100 = 320 + spin + 560 + 200 × flops`; spin is 2220, 2020 or 1820 ms for 0, 1 or 2 flops; `spinTurns` is 4; `flops.max` is 2. Every human roll uses this, including PvP and hotseat.
+- **PvE bot:** `2000 = 320 + spin + 560 + 200 × flops`; spin is 1120 or 920 ms for 0 or 1 flop; `spinTurns` is 2; `flops.max` is 1. Gated to an `isBot` seat, not a new global ceiling.
+- **Two flops** use the weighted `267 + 133`; one uses `200`; zero has `lengths: []`, no edge pose, and settles on the face at the end of SLOWDOWN.
+- **Fallback:** `fallbackRollPlan()` is the 3100 ms human shape with zero flops. A plan arriving after `DICE_ACCEL_MS` (320 ms) changes neither the committed spin nor the tail, so the landing instant is exact. `isRollPlan` rejects an absent, malformed or unknown-version object as a whole.
 
-A catch can shorten a roll, never extend it, and the window it can be taken in closes when SPIN ends
-(`diceTapClosesAt`, `start + 320 + spinMs`), so a tap on a die that is already slowing lands the
-untapped roll. A slow server answer wins over the shortened window rather than settling on a face
-nobody sent. `piece_moved` then waits out what is **left** of `rollLandAtRef`, not the whole constant.
-`DICE_BRAKE_ARM_MS` is `DICE_ACCEL_MS` itself, never a second number: the throw owns the die until
-it is up on its corner, and a tap the die cannot branch on must not shorten the landing either.
+**The die's landing: `diceLandAt(start, plan, valueAt, brakeAt, tappedFlops)`** is the whole schedule, and the acts it adds up are the plan's own. The two shapes are:
+
+- no catch → `max(valueAt, start + plan.totalMs)`
+- a catch → `max(valueAt, brakeAt + acuteMs + acuteSlowdownMs + 200 × tappedFlops)`
+
+The fit rule (`diceAcceptedTap`) accepts the `+1` only while its full acute tail fits before `plan.totalMs`; otherwise it accepts the base count if that fits; otherwise the tap is ignored. The window closes when SPIN ends (`diceTapClosesAt`, `start + accelMs + spinMs`). A late base-0 tap therefore drops the `+1` and plays acute with no flop. The roller and every watcher use the same accepted absolute flop count; `dice_tapped` carries `rollId`, `elapsedMs` and that count. A tap arriving after a watcher's tail has started is ignored. `piece_moved` then waits out what is **left** of `rollLandAtRef`, not the whole total. `DICE_BRAKE_ARM_MS` is `DICE_ACCEL_MS` itself, never a second number.
 
 **The die's three cues** are the client's alone, voiced from one exported table (`DICE_SFX` in
 `utils/audio/audio.ts`) and scheduled by `Die` at instants the acts already have: no cue adds time:
 
 | Cue | How often | Its spacing |
 |---|---|---|
-| [`playDiceSpinTick(era)`](../frontend/src/utils/audio/audio.ts) | once per quarter turn of SPIN | `spinMs / 16`, so 112.5 to 137.5 ms by the draw; a catch's acute act ticks its own eight at `DICE_ACUTE_MS / 8` = 95 ms |
-| [`playDiceFlop(index, era)`](../frontend/src/utils/audio/audio.ts) | once per landing of the tail, all but the last | the tail's own `DICE_FLOP_MS` shares (413/207, 310/207/103 by the draw) |
+| [`playDiceSpinTick(era)`](../frontend/src/utils/audio/audio.ts) | once per quarter turn of SPIN | `spinMs / (4 × spinTurns)`: 138.75 ms at a 4-turn 2220 ms human spin, 115/140 ms on the 2-turn bot plan; a catch's acute act ticks `acuteTurns × spinTurns` times at `acuteMs / that` = 95 ms on a human plan |
+| [`playDiceFlop(index, era)`](../frontend/src/utils/audio/audio.ts) | once per landing of the tail, all but the last | the plan's own `flops.lengths` (267/133 on a two-flop tail, 200 on one; none on zero) |
 | [`playDiceSettle(value, era)`](../frontend/src/utils/audio/audio.ts) | once, on the last landing | the landing itself: the same instant `diceLandAt` returns |
 
 The era is an argument from the call site (the `playUiBeep(520, 0.06)` pattern), not state on the

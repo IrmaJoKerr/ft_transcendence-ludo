@@ -146,16 +146,32 @@ export class SocketHandlers {
     })();
   }
 
-  // 'dice_tapped' event: the roller caught their spinning die (38.7). A cosmetic relay on
-  // the pattern `clash_press` sets — the seat, broadcast to the room, nothing else. It
-  // reads no state and takes no game lock: a tap cannot move the face or the landing, so
-  // there is nothing here for a client to profit from, and a stale one degrades to a
-  // client that does not see the branch. A socket bound to no seat asserts nothing.
-  handleDiceTap(socket: GameSocket): void {
+  // 'dice_tapped' event: the roller caught their spinning die. A cosmetic relay on the
+  // pattern `clash_press` sets. The payload names the roll and the roller's accepted flop
+  // count, so every watcher applies the same branch; the server reads no state and takes no
+  // game lock. A malformed or unbound tap asserts nothing.
+  handleDiceTap(socket: GameSocket, tap: unknown): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
     if (!gameId || !color) return;
-    this.engine.emitEvent({ type: 'dice_tapped', gameId, color });
+    if (!tap || typeof tap !== 'object') return;
+    const raw = tap as { rollId?: unknown; elapsedMs?: unknown; flops?: unknown };
+    const { rollId } = raw;
+    if (typeof rollId !== 'string' || rollId.length === 0 || rollId.length > 160) return;
+    if (typeof raw.elapsedMs !== 'number' || !Number.isFinite(raw.elapsedMs) || raw.elapsedMs < 0) {
+      return;
+    }
+    if (typeof raw.flops !== 'number' || !Number.isInteger(raw.flops)) return;
+    const { elapsedMs, flops } = raw;
+    if (flops < 0 || flops > 3) return;
+    this.engine.emitEvent({
+      type: 'dice_tapped',
+      gameId,
+      color,
+      rollId,
+      elapsedMs: Math.round(elapsedMs),
+      flops,
+    });
   }
 
   // 'clash_card_hold' event: the result-card release handshake. The client forecasts

@@ -27,6 +27,8 @@ import { ClashEngine } from './clash-engine';
 import { pushLog } from './game-log';
 import { createRng, randInt, seedFrom } from './rng';
 import { IDLE_LOBBY_TIMEOUT_MS } from './timing';
+import { buildRollPlan } from './roll-plan';
+import type { RollPlan } from './__shared__/roll.types';
 import type { Rng } from './rng';
 
 // Room rules from the wire, turned into domain truth: only a literal `true` turns
@@ -86,10 +88,22 @@ export class LudoEngine {
   // The only randomness source for a game. A harness can pass a fixed generator to make
   // the write path replayable; seeds are drawn from it, never reused as the die stream.
   private random: Rng;
+  // Cosmetic entropy, kept apart from the die stream: swapping this generator must not
+  // change one face, one legal move or one turn.
+  private visualRandom: Rng;
+  // The roll id is a live presentation identity, not persisted game state. It only has
+  // to name one roll within this process so a late `dice_tapped` cannot branch another.
+  private rollSequence = 0;
 
-  constructor(store: RedisGameStore, clashManager: ClashManager, random: Rng = Math.random) {
+  constructor(
+    store: RedisGameStore,
+    clashManager: ClashManager,
+    random: Rng = Math.random,
+    visualRandom: Rng = Math.random,
+  ) {
     this.store = store;
     this.random = random;
+    this.visualRandom = visualRandom;
     this.clashEngine = new ClashEngine(
       store,
       clashManager,
@@ -170,7 +184,7 @@ export class LudoEngine {
   // Handles zero legal moves by advancing turn automatically (with bonus roll on 6).
   async rollDice(
     gameId: string,
-  ): Promise<{ value: number; legalMoves: LegalMove[]; bonusRoll: boolean }> {
+  ): Promise<{ value: number; legalMoves: LegalMove[]; bonusRoll: boolean; roll: RollPlan }> {
     return this.withGameLock(gameId, async () => {
       const state = await this.store.loadGameState(gameId);
       if (state?.status !== 'active') {
@@ -206,6 +220,11 @@ export class LudoEngine {
       // Single draw from the seeded stream → every face 1..6 is exactly 1/6 (fair
       // die, max entropy ~2.585 bits). No averaging, no middle-face bias.
       const diceValue = randInt(rand, 1, 6);
+
+      // The plan is drawn before the outcome branches, from its own generator, so every
+      // `dice_rolled` path (normal, no-move, third-six forfeit) carries the same roll
+      // identity and act plan. It cannot change the face the game RNG already chose.
+      const roll = this.makeRollPlan(gameId, state, currentPlayer.isBot === true);
 
       currentPlayer.hasRolled = true;
       // The seat's die face, stamped by the true roller. A forfeit advances the turn
@@ -243,8 +262,9 @@ export class LudoEngine {
             currentTurn: state.currentTurn,
             forfeited: true,
             log: [rollLog],
+            roll,
           });
-          return { value: diceValue, legalMoves: [], bonusRoll: false };
+          return { value: diceValue, legalMoves: [], bonusRoll: false, roll };
         }
       }
 
@@ -281,8 +301,9 @@ export class LudoEngine {
           bonusRoll: sixBonus,
           currentTurn: state.currentTurn,
           log: [rollLog],
+          roll,
         });
-        return { value: diceValue, legalMoves: [], bonusRoll: sixBonus };
+        return { value: diceValue, legalMoves: [], bonusRoll: sixBonus, roll };
       }
 
       // Set turn phase and store pending legal moves (server-authoritative)
@@ -306,9 +327,17 @@ export class LudoEngine {
         bonusRoll: sixBonus,
         currentTurn: state.currentTurn,
         log: [rollLog],
+        roll,
       });
-      return { value: diceValue, legalMoves, bonusRoll: sixBonus };
+      return { value: diceValue, legalMoves, bonusRoll: sixBonus, roll };
     });
+  }
+
+  // One roll's presentation identity. `moveCounter` puts the roll in the game's own
+  // timeline; the process sequence makes two frames from the same millisecond distinct.
+  private makeRollPlan(gameId: string, state: GameState, isBot: boolean): RollPlan {
+    const id = `${gameId}:${state.moveCounter}:${++this.rollSequence}`;
+    return buildRollPlan(id, isBot ? 'pveBot' : 'human', this.visualRandom);
   }
 
   // Move a piece: validate against pendingLegalMoves (server-authoritative) and

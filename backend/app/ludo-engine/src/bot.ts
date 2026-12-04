@@ -175,7 +175,7 @@ export class LudoBot {
     }
 
     // Roll dice : engine validates currentTurn again
-    const { value: diceValue, legalMoves } = await this.engine.rollDice(this.gameId);
+    const { value: diceValue, legalMoves, roll } = await this.engine.rollDice(this.gameId);
 
     if (legalMoves.length > 0) {
       // Re-validate after roll: turn may have changed due to disconnect
@@ -188,8 +188,9 @@ export class LudoBot {
       // bug can cost the bot a good move but never a turn.
       const bestMove = this.selectBestMove(legalMoves, afterRoll, diceValue) ?? legalMoves[0];
 
-      // Delay piece movement so frontend dice roll animation finishes first and displays the number
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      // Wait out the exact plan every client is playing, not a flat guess: the move
+      // must not start before the watched die lands on the face it is using.
+      await new Promise((resolve) => setTimeout(resolve, roll.totalMs));
 
       // Re-validate once more: the game can end or the turn can move on
       // during the delay above (e.g. the other player times out).

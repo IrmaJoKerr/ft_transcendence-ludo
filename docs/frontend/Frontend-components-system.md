@@ -162,11 +162,11 @@ the same cell in viewport coordinates for the clash card's dim copy.
 type DieProps = {
   value: number;                // 1-6, the face the engine sent; the die rests on it
   rolling?: boolean;            // true while a roll's acts play
-  startAt?: number | null;      // performance.now() when this device's roll began;
-                                //   null for a roll this device only watches
-  spinMs?: number;              // the spin this roll drew (DICE_SPIN_MAX_MS by default,
-                                //   the ceiling, for a roll nobody here started)
+  startAt?: number | null;      // performance.now() when this roll began;
+                                //   null only before the first frame of a watched roll
+  plan?: RollPlan | null;       // the authoritative plan, frozen at ACCEL's boundary
   tappedAt?: number | null;     // the catch's own instant, null until the die is caught
+  tappedFlops?: number | null;  // the roller's absolute accepted flop count
 }
 ```
 
@@ -179,13 +179,13 @@ come from `common/src/timing.constants.ts`: ACCEL tips the die off the face it i
 onto a corner: a body diagonal, `atan(√2)` of lean and a corner's own 45° across, half a turn already
 on it: SPIN turns it there in four beats with a lean that decays beat by beat, which is the nutation
 a top reads as, and then SLOWDOWN finishes the spin on a whole turn and drops it onto an edge, or
-ACUTE takes the spin two turns further and its three-quarter slowdown does the same when `tappedAt`
-falls inside SPIN; either way FLOP flops it over one, two or three edges. The tail is planned
-BACKWARDS from the face the engine sent: the die is balanced one tip short of the face it has to fall
-towards: so its last flop is the settle, the face is never left mid-turn, and the count only decides
-how many faces are seen on the way there. How many flops and which way is the component's own draw,
-because the tail's length is `DICE_FLOP_MS` whatever it draws and nothing outside the file reads it.
-There is no `brakeTo` and no near-miss face: the faces never move, the cube does.
+ACUTE takes the spin further and its three-quarter slowdown does the same when `tappedAt` falls inside
+SPIN; either way FLOP flops it over the plan's edges. The tail is planned BACKWARDS from the face the
+engine sent: the die is balanced one tip short of the face it has to fall towards, so its last flop is
+the settle and the face is never left mid-turn. The count, direction and each flop's length all come
+from `plan.flops`; zero is a real shape with no edge pose, settling on the face at the end of SLOWDOWN.
+`spinTurns` scales both the angle and the rattle's tick count. `Die` draws no flops of its own. There is
+no `brakeTo` and no near-miss face: the faces never move, the cube does.
 
 **The faces are the era's.** Two modules draw them, `diceParts70.ts` and `diceParts80.ts`, the pair
 `styles/themes/retro70/pieces` and `retro80/pieces` already set: each returns a flat list of `DicePart`s (a
@@ -206,8 +206,9 @@ literal.
 `utils/audio/audio.ts`), and every cue is scheduled off the plan that turns the cube: a tick per quarter
 turn of SPIN, a flop per landing of the tail, and the settle on the last one, which is the landing.
 The era is passed as an argument, and no cue adds a length the acts do not already have: the tick's
-spacing is `spinMs / 16`, the flops are `DICE_FLOP_MS`'s own shares. A replan (a catch, or the face
-arriving mid-spin) only voices the instants still ahead, so a caught roll never replays its rattle.
+spacing is `spinMs / (4 × spinTurns)`, and the flops use the plan's own `flops.lengths`. A replan (a
+catch, or the face arriving mid-spin) only voices the instants still ahead, so a caught roll never
+replays its rattle.
 
 The whole turn is behind the stylesheet's `prefers-reduced-motion` gate (`.die-cube`). The
 component's own box is the die at rest (`SIZE`, 80 px), and the plate it turns on belongs to the

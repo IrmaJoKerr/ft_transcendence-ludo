@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  DICE_ACCEL_MS,
-  DICE_ACUTE_MS,
-  DICE_ACUTE_SLOWDOWN_MS,
-  DICE_FLOP_MS,
-  DICE_SLOWDOWN_MS,
-  DICE_SPIN_MAX_MS,
-} from '../__shared__/timing.constants';
+import { DICE_PLAN_FLOP_MS } from '../__shared__/timing.constants';
+import type { RollFlops, RollPlan } from '../__shared__/roll.types';
+import { fallbackRollPlan } from '../game/timing';
 import { diceFace70, type DicePart, type DicePaint } from './diceParts70';
 import { diceFace80 } from './diceParts80';
 import { useApp } from '../store';
@@ -44,20 +39,15 @@ const CORNER_YAW = 45;
 // between them. A cube that turns without leaning is a cube on a pin; the wobble is what reads as
 // a top, and it decays because a top that keeps its amplitude reads as a machine.
 const SPIN_BEATS = 4;
-const SPIN_TURNS = 4;
 const NUTATION = [2.2, 1.5, 1, 0.5];
 
 // The rattle's tempo, counted in quarter turns rather than in milliseconds (38.13): one tick per
-// quarter, so the spin is `SPIN_BEATS × SPIN_TURNS` of them and their spacing is the spin's own
-// drawn length divided by that count.
-const TICKS_PER_SPIN = SPIN_BEATS * SPIN_TURNS;
-const ACUTE_TURNS = 2;
-const ACUTE_TICKS = ACUTE_TURNS * SPIN_TURNS;
+// quarter. A plan's `spinTurns` scales both the angle and this count, so a 2 s bot spin keeps a
+// readable rattle instead of turning into a blur.
 
 // The tail: the die falls off balance onto an edge (`EDGE_TIP` 45°), then flops up to
-// `FLOPS_MAX` times, each a quarter turn in `x`.
+// the plan's `flops.max` times, each a quarter turn in `x`.
 const EDGE_TIP = 45;
-const FLOPS_MAX = 3;
 
 // The rotation that brings a face to the front, in degrees. A roll starts wherever the
 // die already rests and ends on the face the engine sent, so this table is the only
@@ -124,58 +114,47 @@ function wholeTurnAtOrAfter(from: number): number {
   return Math.ceil(from / FULL) * FULL;
 }
 
-// How a roll ends, drawn by the device that starts it rather than sent: how many times the die
-// flops over an edge on its way to the face, and which way it falls.
-type Flops = { count: number; dir: number };
-
-// One, two or three flops, weighted towards the middle: one reads as a die barely thrown.
-function drawFlops(): Flops {
-  const draw = Math.random();
-  return {
-    count: draw < 0.25 ? 1 : draw < 0.7 ? 2 : FLOPS_MAX,
-    dir: Math.random() < 0.5 ? -1 : 1,
-  };
-}
-
-// The tail, planned BACKWARDS from the face the engine sent (38.1).
-function tailOf(face: Turn, flops: Flops) {
+// The tail, planned BACKWARDS from the face the engine sent (38.1). The plan owns the
+// count, the fall direction and each flop's own length; zero is a real shape: no edge
+// pose and no flop, so the slowdown settles directly on the face.
+function tailOf(face: Turn, flops: RollFlops) {
+  if (flops.count <= 0) {
+    return { edge: face.x, landings: [] as number[], lengths: [] as number[] };
+  }
   const steps = flops.count - 1; // the fall off the edge is the tail's first flop
   const first = face.x - steps * flops.dir * QUARTER;
   const landings: number[] = [];
   for (let i = 0; i <= steps; i++) landings.push(first + i * flops.dir * QUARTER);
-
-  // Each flop is shorter than the one before it, and the lengths are the same total as the
-  // act they play in: the last one takes what the rounding of the others left.
-  const weights = landings.map((_, i) => landings.length - i);
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  let spent = 0;
-  const lengths = landings.map((_, i) => {
-    const last = i === landings.length - 1;
-    const ms = last ? DICE_FLOP_MS - spent : Math.round((DICE_FLOP_MS * weights[i]) / total);
-    spent += ms;
-    return ms;
-  });
-
+  // The plan's resolved lengths are authoritative; a missing entry is padded so a
+  // malformed frame can never leave a landing without a duration.
+  const lengths = landings.map((_, i) => flops.lengths[i] ?? DICE_PLAN_FLOP_MS);
   return { edge: first - flops.dir * EDGE_TIP, landings, lengths };
 }
 
-// The die, as the acts its roll is made of (38.1).
+// The die, as the acts its roll is made of (38.1). ACCEL is scheduled once at the
+// click; the plan is frozen at its boundary and the spin/tail are planned from there,
+// so a frame that arrives early can shape the spin but can never replay a past act.
 export function Die({
   value,
   rolling,
   startAt = null,
-  spinMs = DICE_SPIN_MAX_MS,
+  plan = null,
   tappedAt = null,
+  tappedFlops = null,
 }: {
   value: number;
   rolling: boolean;
   // When this die's roll began, on `performance.now`'s clock. Null for a roll this device
   // did not start, whose acts begin when its frame arrives.
   startAt?: number | null;
-  // The spin this roll drew, or the ceiling when the draw belongs to somebody else.
-  spinMs?: number;
+  // The authoritative plan for this roll, or null before a local click has made its
+  // fallback. `Die` commits the newest plan it holds at ACCEL's boundary.
+  plan?: RollPlan | null;
   // The catch's timestamp, null for a roll nobody tapped.
   tappedAt?: number | null;
+  // The absolute flop count the roller's tap accepted. A watcher applies this number;
+  // it never recomputes the fit rule from its own later clock.
+  tappedFlops?: number | null;
 }) {
   // The era the faces are painted in, read from the theme registry as `Board` reads its
   // piece set — so the five props stay five and no call site passes a theme (38).
@@ -187,38 +166,49 @@ export function Die({
   const [pose, setPose] = useState<Pose>(() => ({ spin: 0, ...face }));
   const [turn, setTurn] = useState<{ ms: number; ease: string }>({ ms: 0, ease: EASE.spin });
   const poseRef = useRef(pose);
-  // What this roll is planned from: the pose it started on, the tail it drew and the instant
-  // it started. A tap re-runs the acts from here, so a branch taken mid-spin re-plans the
-  // rest of the roll instead of turning the cube again from wherever it happens to be.
+  // The pose the roll started on and the corner ACCEL took it to. Both are captured once,
+  // outside the spin/tail planner, so a late plan cannot turn the cube through ACCEL again.
   const restRef = useRef<Pose | null>(null);
-  // The tail's draw, taken on that same gate so it survives every re-render the roll takes.
-  // The value the ref starts on is never read: a roll always draws before its tail is planned.
-  const flopsRef = useRef<Flops>({ count: 2, dir: 1 });
+  const cornerRef = useRef<Pose | null>(null);
   const beganRef = useRef(0);
+  // The newest plan and face this render has. The boundary reads the first; the tail reads
+  // the second when it is scheduled, so a face that arrives before the spin ends still lands.
+  const planRef = useRef<RollPlan | null>(plan);
+  planRef.current = plan;
+  const faceRef = useRef(face);
+  faceRef.current = face;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const eraRef = useRef(era);
+  eraRef.current = era;
+  // The plan frozen at ACCEL's boundary. Null until then, and null again at rest.
+  const [committed, setCommitted] = useState<RollPlan | null>(null);
 
+  // ACCEL, and the boundary that freezes the plan. This effect deliberately depends only
+  // on the roll's identity: a plan or face arriving mid-roll must not tear ACCEL down.
   useEffect(() => {
-    // At rest the die is the face the engine sent, and nothing here has to write state for
-    // it: the render reads the stored angle's nearest full turn, which is the same die.
     if (!rolling) {
       restRef.current = null;
+      cornerRef.current = null;
+      setCommitted(null);
       return;
     }
 
     if (restRef.current == null) {
       // Planned from the resting reading, never from the raw angle: the tail ends on the
       // face plus a whole number of turns, and starting the next roll there is what keeps
-      // one match from accumulating a thousand degrees (38.3).
+      // one match from accumulating a thousand degrees (38.3). The new face is NOT read
+      // here: the die is still resting on the old one when ACCEL starts.
       restRef.current = {
         spin: normalise(poseRef.current.spin),
-        x: nearestTurn(poseRef.current.x, face.x),
-        y: nearestTurn(poseRef.current.y, face.y),
+        x: normalise(poseRef.current.x),
+        y: normalise(poseRef.current.y),
       };
-      flopsRef.current = drawFlops();
       beganRef.current = startAt ?? performance.now();
     }
     const rest = restRef.current;
-    const flops = flopsRef.current;
     const beganAt = beganRef.current;
+    const activePlan = planRef.current ?? fallbackRollPlan();
 
     // ACCEL tips the die off the face it is resting on and up onto a corner, half a turn already on
     // it, so the throw has begun before the spin does.
@@ -227,32 +217,58 @@ export function Die({
       x: rest.x > 0 ? CORNER_TILT : -CORNER_TILT,
       y: rest.y + CORNER_YAW,
     };
+    cornerRef.current = corner;
+
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const runAt = (ms: number, fn: () => void) => {
+      timers.push(setTimeout(fn, Math.max(0, beganAt + ms - performance.now())));
+    };
+    const turnTo = (to: Pose, ms: number, ease: string) => {
+      poseRef.current = to;
+      setTurn({ ms, ease });
+      setPose(to);
+    };
+    runAt(0, () => turnTo(corner, activePlan.accelMs, EASE.accel));
+    // Option 1: the plan is read exactly here, once. A plan arriving later leaves the
+    // fallback committed, which shares the same total so the landing instant is unchanged.
+    runAt(activePlan.accelMs, () => {
+      setCommitted(planRef.current ?? fallbackRollPlan());
+    });
+
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [rolling, startAt]);
+
+  // SPIN, SLOWDOWN and the tail, planned from the committed plan. Changing the plan after
+  // the boundary cannot rerun this effect because `committed` is the frozen value. A tap
+  // is the one legal replan: it cuts the spin and plays ACUTE from the catch onward.
+  useEffect(() => {
+    if (!rolling || !committed || !cornerRef.current) return;
+    const planNow = committed;
+    const corner = cornerRef.current;
+    const beganAt = beganRef.current;
+    const spinMs = Math.max(1, planNow.spinMs);
+    const spinTurns = Math.max(1, Math.round(planNow.spinTurns));
+    const spinEndsAt = planNow.accelMs + spinMs;
+    const ticksPerSpin = SPIN_BEATS * spinTurns;
+    const acuteTurns = Math.max(1, Math.round(spinTurns / 2));
+    const acuteTicks = acuteTurns * spinTurns;
+
     // One beat of the spin: the act's whole turning spread across `SPIN_BEATS`, with the lean
     // set off the balance by a decaying orbit — the nutation that makes it read as a top.
     const beat = (i: number): Pose => {
       const phase = (i / SPIN_BEATS) * 2 * Math.PI;
       const lean = NUTATION[i] ?? 0;
       return {
-        spin: corner.spin + SPIN_TURNS * FULL * ((i + 1) / SPIN_BEATS),
+        spin: corner.spin + spinTurns * FULL * ((i + 1) / SPIN_BEATS),
         x: corner.x + lean * Math.cos(phase),
         y: corner.y + lean * Math.sin(phase),
       };
     };
     const spun = beat(SPIN_BEATS - 1);
-    const spinEndsAt = DICE_ACCEL_MS + spinMs;
     // A reading only exists modulo a whole turn, so the spin has to be stopped on one.
     const settleSpin = wholeTurnAtOrAfter(spun.spin);
-    const tail = tailOf(face, flops);
-    // The tail's own poses, from the edge down to the sent face. The spin holds at that whole
-    // turn through them: a die does not keep turning about the vertical once it is falling
-    // over an edge, and holding it is what makes the last flop land exactly where planned.
-    const falls = (spin: number): Pose[] => tail.landings.map((x) => ({ spin, x, y: face.y }));
-
-    // The tap has an act to play only while SPIN is still running (38.2): a catch after
-    // it lands finds a die already slowing, and that roll plays its untapped branch.
-    const caughtAt = tappedAt == null ? null : tappedAt - beganAt;
-    const catchAt =
-      caughtAt != null && caughtAt >= DICE_ACCEL_MS && caughtAt < spinEndsAt ? caughtAt : null;
 
     const timers: ReturnType<typeof setTimeout>[] = [];
     const runAt = (ms: number, fn: () => void) => {
@@ -266,79 +282,112 @@ export function Die({
     // Whether an instant in this plan is still ahead of us. A replan turns the cube to the
     // same targets, but it must not re-voice what the room has already heard.
     const ahead = (ms: number) => beganAt + ms > performance.now();
-    // The tail from an instant: one flop per landing, each shorter than the one before it. The last
-    // landing is the settle, so the roll's face is HEARD as well as seen (38. Q); a tail of one flop
-    // is therefore a settle with no flop ahead of it.
-    const flopFrom = (spin: number, at: number) => {
-      const landings = falls(spin);
-      landings.forEach((to, i) => {
-        const ms = tail.lengths[i];
-        const last = i === landings.length - 1;
-        runAt(at, () => turnTo(to, ms, EASE.flop));
+    const tickAt = (ms: number) => {
+      if (!ahead(ms)) return;
+      runAt(ms, () => retroAudio.playDiceSpinTick(eraRef.current));
+    };
+    // The tail from an instant: one flop per landing, each with the plan's own length. The
+    // last landing is the settle, so the face is HEARD as well as seen (38. Q); zero flops
+    // lands on the face at the end of the slowdown instead, with no edge pose.
+    const flopFrom = (tail: ReturnType<typeof tailOf>, spin: number, at: number) => {
+      tail.landings.forEach((x, i) => {
+        const ms = tail.lengths[i] ?? DICE_PLAN_FLOP_MS;
+        const last = i === tail.landings.length - 1;
+        runAt(at, () =>
+          turnTo({ spin, x, y: faceRef.current.y }, ms, EASE.flop),
+        );
         const hits = at + ms;
-        // A replan (a catch, or the face arriving mid-spin) recomputes the same landings, so
-        // only an instant still ahead of us is voiced: the roll is not heard twice.
         if (ahead(hits)) {
           runAt(hits, () => {
-            if (last) retroAudio.playDiceSettle(value, era);
-            else retroAudio.playDiceFlop(i, era);
+            if (last) retroAudio.playDiceSettle(valueRef.current, eraRef.current);
+            else retroAudio.playDiceFlop(i, eraRef.current);
           });
         }
         at = hits;
       });
     };
-
-    // The rattle (38.13): a tick at each quarter turn's own instant, which is the spin's plan and
-    // never a second schedule beside it.
-    const tickEvery = spinMs / TICKS_PER_SPIN;
-    const tickAt = (ms: number) => {
-      if (!ahead(ms)) return;
-      runAt(ms, () => retroAudio.playDiceSpinTick(era));
+    // Settle from the spin's end: a zero-flop plan goes straight to the face over the
+    // chosen slowdown and voices the settle at its end; every other plan tips onto the
+    // edge first. `slowdownMs` is the standard act, or ACUTE's shorter one on a tap.
+    const settleFrom = (
+      spin: number,
+      at: number,
+      tail: ReturnType<typeof tailOf>,
+      slowdownMs: number,
+    ) => {
+      if (tail.landings.length === 0) {
+        runAt(at, () => {
+          const faceNow = faceRef.current;
+          turnTo({ spin, x: faceNow.x, y: faceNow.y }, slowdownMs, EASE.slowdown);
+          runAt(at + slowdownMs, () =>
+            retroAudio.playDiceSettle(valueRef.current, eraRef.current),
+          );
+        });
+        return;
+      }
+      runAt(at, () => {
+        const faceNow = faceRef.current;
+        turnTo({ spin, x: tail.edge, y: faceNow.y }, slowdownMs, EASE.slowdown);
+      });
+      flopFrom(tail, spin, at + slowdownMs);
     };
-    const acuteEvery = DICE_ACUTE_MS / ACUTE_TICKS;
 
-    if (catchAt == null) {
-      // The whole untapped roll: up onto the corner, the spin to its drawn end, off the
-      // balance onto the edge, then the flops that settle onto the engine's face.
-      runAt(0, () => turnTo(corner, DICE_ACCEL_MS, EASE.accel));
+    const hasTap =
+      tappedAt != null && tappedFlops != null && tappedAt < beganAt + spinEndsAt;
+
+    if (!hasTap) {
+      // The whole untapped roll: the spin to its drawn end, then the plan's tail.
       for (let i = 0; i < SPIN_BEATS; i++) {
         // The beats divide the drawn length, so the act's angular speed is the draw's.
         const since = Math.round((spinMs * i) / SPIN_BEATS);
         const until = Math.round((spinMs * (i + 1)) / SPIN_BEATS);
-        runAt(DICE_ACCEL_MS + since, () => turnTo(beat(i), until - since, EASE.spin));
+        runAt(planNow.accelMs + since, () => turnTo(beat(i), until - since, EASE.spin));
       }
-      for (let i = 1; i <= TICKS_PER_SPIN; i++) tickAt(DICE_ACCEL_MS + i * tickEvery);
-      runAt(spinEndsAt, () =>
-        turnTo({ spin: settleSpin, x: tail.edge, y: face.y }, DICE_SLOWDOWN_MS, EASE.slowdown),
-      );
-      flopFrom(settleSpin, spinEndsAt + DICE_SLOWDOWN_MS);
+      const tickEvery = spinMs / ticksPerSpin;
+      for (let i = 1; i <= ticksPerSpin; i++) tickAt(planNow.accelMs + i * tickEvery);
+      runAt(spinEndsAt, () => {
+        const tail = tailOf(faceRef.current, planNow.flops);
+        settleFrom(settleSpin, spinEndsAt, tail, planNow.slowdownMs);
+      });
     } else {
       // A catch replans only what is left of the roll: the spin is cut where the hand met it,
-      // the tail keeps its unchanged slowdown, and every target is a pure function of pose,
-      // catch and tail draw.
-      const spunFor = catchAt - DICE_ACCEL_MS;
+      // and every target is a pure function of pose, catch and accepted flop count. The
+      // flops are the roller's absolute count, flat 200 ms each when the tap added one.
+      const catchMs = Math.max(
+        planNow.accelMs,
+        Math.min(spinEndsAt - 1, tappedAt - beganAt),
+      );
+      const spunFor = Math.max(0, catchMs - planNow.accelMs);
       const cut: Pose = {
-        spin: corner.spin + SPIN_TURNS * FULL * (spunFor / spinMs) + ACUTE_TURNS * FULL,
+        spin: corner.spin + spinTurns * FULL * (spunFor / spinMs) + acuteTurns * FULL,
         x: corner.x,
         y: corner.y,
       };
       const cutSpin = wholeTurnAtOrAfter(cut.spin);
-      const acuteEndsAt = catchAt + DICE_ACUTE_MS;
-      const acuteSlowedAt = acuteEndsAt + DICE_ACUTE_SLOWDOWN_MS;
-      runAt(catchAt, () => turnTo(cut, DICE_ACUTE_MS, EASE.acute));
+      const acuteEndsAt = catchMs + planNow.acuteMs;
+      const tappedShape: RollFlops =
+        tappedFlops === planNow.flops.count
+          ? planNow.flops
+          : {
+              ...planNow.flops,
+              count: tappedFlops,
+              lengths: Array.from({ length: tappedFlops }, () => DICE_PLAN_FLOP_MS),
+            };
+      runAt(catchMs, () => turnTo(cut, planNow.acuteMs, EASE.acute));
       // The ticks the catch cancelled are not replayed: the acute act has its own, from the
       // catch onwards, at the spacing the act itself turns at.
-      for (let i = 1; i <= ACUTE_TICKS; i++) tickAt(catchAt + i * acuteEvery);
-      runAt(acuteEndsAt, () =>
-        turnTo({ spin: cutSpin, x: tail.edge, y: face.y }, DICE_ACUTE_SLOWDOWN_MS, EASE.slowdown),
-      );
-      flopFrom(cutSpin, acuteSlowedAt);
+      const acuteEvery = planNow.acuteMs / acuteTicks;
+      for (let i = 1; i <= acuteTicks; i++) tickAt(catchMs + i * acuteEvery);
+      runAt(acuteEndsAt, () => {
+        const tail = tailOf(faceRef.current, tappedShape);
+        settleFrom(cutSpin, acuteEndsAt, tail, planNow.acuteSlowdownMs);
+      });
     }
 
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [rolling, startAt, spinMs, tappedAt, face, value, era]);
+  }, [rolling, committed, tappedAt, tappedFlops]);
 
   // What the cube shows. While a roll runs that is the live act; at rest it is the stored
   // angle's nearest full turn of the engine's face, which is the same die seen the same way
