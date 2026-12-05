@@ -4,9 +4,11 @@ import type { HttpServer } from '@nestjs/common';
 import type { ValidationError } from 'class-validator';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { createProxyMiddleware } from 'http-proxy-middleware';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma.service';
 import { csrfProtection } from './common/csrf';
+import { secret } from './secrets';
 
 // Maps a failing validation (property + class-validator constraint) to a stable
 // code the frontend localizes (errors.<CODE>). Constraints without an entry keep
@@ -84,6 +86,39 @@ export function engineResultRoute(url: string | undefined): boolean {
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Socket.IO reverse proxy — the browser talks to ONE origin for everything: the
+  // SPA, /api, /ws-socket.io (this backend's own gateway) and /socket.io (the game
+  // engine). The deployed image has no nginx in front, so this forwards both the
+  // HTTP handshake and the WebSocket upgrade to the engine. Under nginx or the Vite
+  // dev server those already own /socket.io and answer first, so it stays inert.
+  //
+  // Mounted BEFORE the body parsers on purpose: a handshake POST carries a body, and
+  // a parser that consumed it would leave the proxy forwarding an empty stream.
+  const engineTarget = secret('ENGINE_URL') ?? 'http://ludo-engine:3001';
+  const socketProxy = createProxyMiddleware({
+    target: engineTarget,
+    changeOrigin: true,
+    ws: true,
+    pathFilter: '/socket.io',
+  });
+  app.use(socketProxy as never);
+  // The WebSocket leg never reaches the Express mount above: it arrives as the HTTP
+  // server's `upgrade` event, so the proxy's own upgrade handler is wired directly.
+  // A non-matching path (the /ws-socket.io namespace) is left untouched for Nest.
+  //
+  // Nest attaches its own io server to THIS http server, so both listeners see every
+  // upgrade. engine.io ignores paths that aren't its own but starts a 1 s timer that
+  // ends an unmatched upgrade socket which has written nothing yet, so the proxy must
+  // push the handshake through promptly — which it does on connect. Worst case (the
+  // engine still cold-starting) the client's socket.io retry reconnects.
+  const proxyUpgrade = (socketProxy as unknown as {
+    upgrade: (req: unknown, socket: unknown, head: unknown) => void;
+  }).upgrade;
+  const nodeServer = app.getHttpServer() as unknown as NodeJS.EventEmitter;
+  nodeServer.on('upgrade', (req: unknown, socket: unknown, head: unknown) => {
+    proxyUpgrade(req, socket, head);
+  });
+
   // Raised cap first, for the engine result routes only, then the default parser. Each
   // predicate owns its URL half and takes JSON only, so multipart reaches multer intact;
   // a refusing parser leaves the body unread for the next.
@@ -96,9 +131,12 @@ async function bootstrap() {
     type: (req: BodyParserRequest) => !engineResultRoute(req.url) && isJsonRequest(req),
   });
 
-  // Trust internal hops (localhost/LAN/tunnel) by address, so req.ip is the
-  // real client IP for rate limiting and can't be spoofed via X-Forwarded-For.
-  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
+  // Exactly one proxy hop in every topology: nginx in the compose stack (and the
+  // Vite dev proxy), Render's edge router online. Trusting that single hop makes
+  // req.ip the real client IP for rate limiting; trusting an address list instead
+  // left every Render client sharing the router's private address, i.e. one
+  // throttler bucket for the whole internet.
+  app.set('trust proxy', 1);
 
   // JwtStrategy reads the token from req.cookies; without this it's undefined.
   app.use(cookieParser());
@@ -138,7 +176,8 @@ async function bootstrap() {
     },
   );
 
-  await app.listen(3000);
+  // Render (and any PaaS) assigns the port through $PORT; locally compose keeps 3000.
+  await app.listen(Number(process.env.PORT) || 3000);
 }
 bootstrap().catch((err) => {
   console.error('Failed to start the backend:', err);

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { join } from 'node:path';
 import { CodedThrottlerGuard } from './throttler.guard';
 import { PrismaService } from './prisma.service';
 import { AuthModule } from './auth/auth.module';
@@ -19,6 +21,17 @@ import { RealtimeModule } from './realtime/realtime.module';
 // the global rate-limit guard. NestJS bootstraps this from main.ts.
 @Module({
   imports: [
+    // The built SPA, served from backend/public so the SPA, /api and the sockets all
+    // share ONE origin: the auth cookies are sameSite: lax, so a split-origin SPA
+    // would silently break login. deploy/backend.Dockerfile is where public/ comes
+    // from in the deployed image; in the compose stack and under `nest start` the
+    // folder does not exist, express.static then serves nothing and the SPA fallback
+    // 404s, while nginx or Vite keeps answering the SPA. /api is excluded so an
+    // unknown API route still returns the JSON 404 instead of index.html.
+    ServeStaticModule.forRoot({
+      rootPath: join(__dirname, '..', 'public'),
+      exclude: ['/api', '/api/*'],
+    }),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     AuthModule,
     UserModule,

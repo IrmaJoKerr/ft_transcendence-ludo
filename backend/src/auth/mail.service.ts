@@ -27,8 +27,11 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MailService.name);
   // Built from SMTP_CREDENTIALS; null when unset, so mail is only logged.
   private transporter: nodemailer.Transporter | null = null;
-  // "From" address, taken from the SMTP credentials.
+  // "From" address, taken from the SMTP credentials (or MAILGUN_FROM online).
   private from = '';
+  // Mailgun HTTP API config; null when unset. The deployed transport: Render's free
+  // tier blocks outbound SMTP, while the API is plain HTTPS on 443.
+  private mailgun: { baseUrl: string; domain: string; from: string; apiKey: string } | null = null;
   // Subscriber-mode connection for expiry events. A subscribed client cannot run
   // ordinary commands, so this connection is not used for anything else: it is
   // intentionally separate from the module's shared REDIS_CLIENT.
@@ -54,9 +57,32 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,
       });
-    } else {
+    } else if (!secret('MAILGUN_API_KEY')) {
       this.logger.warn(
         'SMTP credentials missing or placeholder : emails will be LOGGED to this console instead of sent.',
+      );
+    }
+
+    // Mailgun HTTP API. Checked after SMTP because it is the DEPLOYED transport:
+    // Render's free tier drops outbound SMTP (25/465/587), so an HTTPS API call is
+    // the only way a verification link leaves the process online. Locally the vars
+    // are unset and the SMTP pool above is used instead.
+    const apiKey = secret('MAILGUN_API_KEY');
+    const mailgunDomain = secret('MAILGUN_DOMAIN');
+    const mailgunFrom = secret('MAILGUN_FROM');
+    if (apiKey && mailgunDomain && mailgunFrom) {
+      this.mailgun = {
+        baseUrl: (secret('MAILGUN_BASE_URL') ?? 'https://api.mailgun.net').replace(/\/$/, ''),
+        domain: mailgunDomain,
+        from: mailgunFrom,
+        apiKey,
+      };
+      this.from = mailgunFrom;
+    }
+
+    if (!this.transporter && !this.mailgun) {
+      this.logger.warn(
+        'No mail transport configured (SMTP_CREDENTIALS or MAILGUN_*) : emails will be LOGGED to this console instead of sent.',
       );
     }
 
@@ -72,21 +98,51 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  // Logs in dev, sends via SMTP otherwise. The dev log omits the body, so a
-  // verification or reset token never reaches the console.
+  // Mailgun over HTTPS when configured, SMTP otherwise, console log when neither.
+  // The dev log omits the body, so a verification or reset token never reaches the
+  // console.
   private async send(to: string, subject: string, text: string, username?: string): Promise<void> {
-    if (!this.transporter) {
+    const mailgun = this.mailgun;
+    const transporter = this.transporter;
+    if (!mailgun && !transporter) {
       this.logger.log(`📧 [DEV MAIL] user=${username ?? '-'} to=${to} subject="${subject}"`);
       return;
     }
     try {
-      await this.transporter.sendMail({ from: this.from, to, subject, text });
+      if (mailgun) {
+        await this.sendViaMailgun(mailgun, to, subject, text);
+      } else if (transporter) {
+        await transporter.sendMail({ from: this.from, to, subject, text });
+      }
     } catch (err) {
-      this.logger.error(`sendMail to ${to} failed: ${(err as Error).message}`);
+      this.logger.error(`send to ${to} failed: ${(err as Error).message}`);
       throw new ServiceUnavailableException({
         code: 'AUTH_EMAIL_SEND_FAILED',
         message: 'Could not send email : try again later',
       });
+    }
+  }
+
+  // POST /v3/<domain>/messages on the Mailgun HTTP API. A non-2xx is an error, so
+  // the caller raises the same AUTH_EMAIL_SEND_FAILED the SMTP path does instead of
+  // reporting a link as sent when the provider refused it.
+  private async sendViaMailgun(
+    mailgun: { baseUrl: string; domain: string; from: string; apiKey: string },
+    to: string,
+    subject: string,
+    text: string,
+  ): Promise<void> {
+    const res = await fetch(`${mailgun.baseUrl}/v3/${mailgun.domain}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`api:${mailgun.apiKey}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ from: mailgun.from, to, subject, text }),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`Mailgun HTTP ${res.status}: ${detail}`);
     }
   }
 
