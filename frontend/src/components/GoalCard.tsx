@@ -58,7 +58,7 @@ function ensureKeyframes() {
   document.head.appendChild(style);
 }
 
-// The ramp: one parallelogram rising left to right — the home stretch, drawn as the lane it is —
+// The ramp: one parallelogram rising left to right (the home stretch, drawn as the lane it is)
 // with four stations on its centre line, filled bottom to top as pieces arrive.
 const RAMP = '10,118 58,118 160,44 112,44';
 const SLOTS = [
@@ -74,7 +74,7 @@ const MOUTH = { x: 136, y: 36 };
 const SLOT_R = 8.5;
 const PIECE_SCALE = 0.42; // 42 units of figure against a 48-unit band
 
-// The goal's ramp card — the overlay a room with its effects rule on gets instead of
+// The goal's ramp card: the overlay a room with its effects rule on gets instead of
 // `GoalConfetti`, and the whole of that celebration (32.5).
 export function GoalCard({ color, count }: { color: PlayerColor; count: number }) {
   const { theme } = useApp();

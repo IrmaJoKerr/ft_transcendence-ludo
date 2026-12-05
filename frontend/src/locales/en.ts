@@ -514,7 +514,7 @@ export const en = {
     inviteSentShort: 'SENT',
     inviteSent: 'Invite sent.',
     // The head's switch in the room's card: it opens the panel above. A panel's name,
-    // not its state — `aria-pressed` says open or shut. It is shown as the button's
+    // not its state: `aria-pressed` says open or shut. It is shown as the button's
     // caption, uppercased by CSS, so it must read as a label in every language.
     inviteToggle: 'Invite comms',
     // The friends screen's REMOVE confirm. It is the milder of the two row presses, so
@@ -980,10 +980,9 @@ export const en = {
   },
   board: {
     goalLabel: 'GOAL:',
-    // The four seats' Starting Areas. `Board.tsx` splits each label at its first
-    // space into two lines, so the locale keeps its own word order. The board
-    // keeps the arcade word "PRISON"; the rules call the same bay the Starting
-    // Area, and the term table names both.
+    // The four seats' Starting Areas. `Board.tsx` splits each label at its first space
+    // into two lines, so the locale keeps its own word order. The board says "PRISON";
+    // the rules call the same bay the Starting Area, and the term table names both.
     redPrison: 'RED PRISON',
     greenPrison: 'GREEN PRISON',
     yellowPrison: 'YELLOW PRISON',

@@ -91,10 +91,9 @@ export class MatchAbandonService {
       });
     }
 
-    // The guard, in one read of the engine's own state: the seat must be terminal
-    // (`exited`/`inactive`), or the engine must have closed the room. A seat that is
-    // still playing is refused on purpose: a 3-of-4 abort must not write a row for the
-    // players still on the board, whose rows arrive with the report that ends the room.
+    // The guard reads the engine state once: the seat must be terminal (`exited` or
+    // `inactive`), or the room must be closed. A seat still playing is refused so a
+    // 3-of-4 abort cannot write rows for players whose report is still coming.
     const engineState = await readEngineState(this.redis, gameId);
     const seatStatus = engineState?.players?.find(
       (p) => (p.color ?? '').toUpperCase() === color,

@@ -76,10 +76,8 @@ export class RealtimeBroadcaster implements OnModuleInit, OnModuleDestroy {
         console.error('Failed to subscribe to session revocations/friendship records:', error);
       });
 
-    // The online count is one number for the whole site, so it is a plain
-    // channel rather than a per-user one; a non-numeric payload is refused here
-    // instead of reaching every client as NaN. The rooms channel carries no
-    // payload at all: the flush re-reads the snapshot itself.
+    // The online count is one site-wide number, so it is a plain channel; a non-numeric
+    // payload is refused. The rooms channel carries no payload: the flush re-reads.
     this.redis.on('message', (channel, message) => {
       if (channel === PRESENCE_COUNT_CHANNEL) {
         const count = Number(message);
@@ -104,11 +102,8 @@ export class RealtimeBroadcaster implements OnModuleInit, OnModuleDestroy {
         console.error('Failed to subscribe to the count/rooms/chat channels:', error);
       });
 
-    // The repair tick. It has two jobs, both deliberate: repair a publish that was
-    // lost (a crash between write and publish, a subscriber that was reconnecting)
-    // and *count* the diffs it had to emit. A steady non-zero count is a coverage
-    // hole in the publish sites, which is the only way that failure mode becomes
-    // noticeable at all.
+    // The repair tick repairs a publish that was lost and counts the diffs it had to emit.
+    // A steady non-zero count is a coverage hole in the publish sites.
     this.roomsTick = setInterval(() => {
       void this.flushRooms(true);
     }, ROOMS_REPAIR_TICK_MS);
@@ -146,10 +141,8 @@ export class RealtimeBroadcaster implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    // One extra read per flush: every blocked pair, folded per account, so each
-    // viewer's list can drop a room that holds somebody they blocked without a
-    // query of its own (queue item 3's lobby half). A failed read leaves the list
-    // unfiltered rather than blank: the join route still refuses the pair.
+    // One extra read per flush: every blocked pair, folded per account, so each viewer's
+    // list drops a room that holds somebody they blocked. A failed read leaves it unfiltered.
     let blockedByViewer = new Map<string, Set<string>>();
     try {
       blockedByViewer = await this.match.blockedByViewer();

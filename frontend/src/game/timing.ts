@@ -9,11 +9,16 @@ import {
   DICE_ACCEL_MS,
   DICE_ACUTE_MS,
   DICE_ACUTE_SLOWDOWN_MS,
-  DICE_FLOP_MS,
+  DICE_PLAN_FLOP_MS,
+  DICE_PLAN_HUMAN_MAX_FLOPS,
+  DICE_PLAN_HUMAN_SPIN_TURNS,
+  DICE_PLAN_HUMAN_TOTAL_MS,
+  DICE_PLAN_VERSION,
   DICE_SLOWDOWN_MS,
   GOAL_CARD_TOTAL_MS,
   GOAL_FX_MS,
 } from '../__shared__/timing.constants';
+import type { RollPlan } from '../__shared__/roll.types';
 import type { ClashResult } from './reducer';
 import type { PlayerColor } from './types';
 
@@ -53,6 +58,10 @@ export function clashCardMs(
 export const CAPTURE_FX_MS = 600; // the capture burst's own length (its keyframes read it)
 export const CAPTURE_FX_CARD_OPACITY = 0.7; // the burst as it reads over the clash card
 export const CAPTURE_FX_AFTER_CARD_MS = 50; // beat between the card leaving and the real burst
+// Slack past a move's walk plus its settle before the presentation flags are forced
+// down. Nothing should ever reach it; it is the backstop that keeps a missed frame or a
+// lost timer from gating ROLL until a reload.
+export const MOVE_FX_WATCHDOG_MS = 2000;
 
 export const GOAL_BURST_MS = 700; // the starburst's own length (its keyframes read it)
 
@@ -61,29 +70,74 @@ export function goalCelebrationMs(animations: boolean): number {
   return animations ? GOAL_CARD_TOTAL_MS : GOAL_FX_MS;
 }
 
-// The die's acts whose lengths are the client's alone.
-const DICE_UNTAPPED_TAIL_MS = DICE_SLOWDOWN_MS + DICE_FLOP_MS; // 1180
-const DICE_TAPPED_TAIL_MS = DICE_ACUTE_MS + DICE_ACUTE_SLOWDOWN_MS + DICE_FLOP_MS; // 1800
+// The die's acts whose lengths are the client's alone. A roll's actual tail is resolved
+// into its plan; the tap fit uses the plan's own acute acts.
 
-// How long one roll runs from its tap: ACCEL, the spin it drew, then its untapped tail.
-export const diceRollMs = (spinMs: number): number =>
-  DICE_ACCEL_MS + spinMs + DICE_UNTAPPED_TAIL_MS;
+// The fallback every local click owns until the server echo arrives. It is the same
+// human total, with no provisional flops, so a late plan can change the spin and flop
+// count but never the instant the roll lands.
+export function fallbackRollPlan(id = 'local-fallback'): RollPlan {
+  return {
+    id,
+    version: DICE_PLAN_VERSION,
+    kind: 'human',
+    totalMs: DICE_PLAN_HUMAN_TOTAL_MS,
+    accelMs: DICE_ACCEL_MS,
+    // 3100 - 320 - 560 = 2220: zero flops carved out of the spin.
+    spinMs: DICE_PLAN_HUMAN_TOTAL_MS - DICE_ACCEL_MS - DICE_SLOWDOWN_MS,
+    slowdownMs: DICE_SLOWDOWN_MS,
+    acuteMs: DICE_ACUTE_MS,
+    acuteSlowdownMs: DICE_ACUTE_SLOWDOWN_MS,
+    spinTurns: DICE_PLAN_HUMAN_SPIN_TURNS,
+    flops: { count: 0, max: DICE_PLAN_HUMAN_MAX_FLOPS, dir: 1, lengths: [] },
+  };
+}
+
+// How long one roll runs from its start. The plan carries the total explicitly; this
+// is the one accessor so no call site recomputes it from acts.
+export const diceRollMs = (plan: RollPlan): number => plan.totalMs;
 
 // The last instant a tap still has an act to play: the end of SPIN, not the ceiling.
-export const diceTapClosesAt = (start: number, spinMs: number): number =>
-  start + DICE_ACCEL_MS + spinMs;
+export const diceTapClosesAt = (start: number, plan: RollPlan): number =>
+  start + plan.accelMs + plan.spinMs;
 
-// When a roll in flight lands, in one place because the tap's whole behaviour is this clamp.
-// `start` is the tap that opened the roll, `spinMs` the length it drew, `valueAt` the moment the
-// engine's face arrived and `brakeAt` the tap that caught the die (null when nothing did).
+// The tap tail after the fit rule: acute, its slowdown, then one 200 ms flop per
+// accepted flop. Used by both the landing schedule and the emitted decision.
+export const diceTapTailMs = (plan: RollPlan, flops: number): number =>
+  plan.acuteMs + plan.acuteSlowdownMs + DICE_PLAN_FLOP_MS * flops;
+
+// The late-tap fit rule. A tap requests +1, clamped to the plan's max, only when the
+// full acute tail still fits before natural landing; otherwise the base count applies,
+// and an ignored tap leaves acute with no flop.
+export function diceAcceptedTap(
+  plan: RollPlan,
+  elapsedMs: number,
+): { flops: number; tailMs: number } | null {
+  if (elapsedMs < plan.accelMs) return null;
+  if (elapsedMs >= plan.accelMs + plan.spinMs) return null;
+  const naturalEnd = plan.totalMs;
+  const clicked = Math.min(plan.flops.max, plan.flops.count + 1);
+  const clickedTail = diceTapTailMs(plan, clicked);
+  if (elapsedMs + clickedTail <= naturalEnd) return { flops: clicked, tailMs: clickedTail };
+  const baseTail = diceTapTailMs(plan, plan.flops.count);
+  if (elapsedMs + baseTail <= naturalEnd) {
+    return { flops: plan.flops.count, tailMs: baseTail };
+  }
+  return null;
+}
+
+// When a roll in flight lands. `start` is the roll start, `plan` the committed plan,
+// `valueAt` the moment the engine's face arrived and `brakeAt` the accepted tap. A tap
+// never extends the natural total; the fit rule keeps `brakeAt + tail` at or before it.
 export const diceLandAt = (
   start: number,
-  spinMs: number,
+  plan: RollPlan,
   valueAt: number,
   brakeAt: number | null,
+  tappedFlops: number | null = null,
 ): number => {
-  const naturalEnd = start + diceRollMs(spinMs);
+  const naturalEnd = start + diceRollMs(plan);
   const landAt =
-    brakeAt === null ? naturalEnd : Math.min(naturalEnd, brakeAt + DICE_TAPPED_TAIL_MS);
+    brakeAt === null ? naturalEnd : brakeAt + diceTapTailMs(plan, tappedFlops ?? plan.flops.count);
   return Math.max(valueAt, landAt);
 };

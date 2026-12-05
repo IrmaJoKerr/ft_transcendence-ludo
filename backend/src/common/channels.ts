@@ -25,11 +25,9 @@ export function friendshipChannel(userId: string): string {
   return `${FRIENDSHIP_CHANNEL_PREFIX}${userId}`;
 }
 
-// `match:abandon` carries { gameId, userId }: the engine resolves the seat colour
-// from the match hash and finalizes the departure itself, under the same game lock
-// its grace replay takes, because the backend cannot write the engine state. Best
-// effort like `rooms:changed`: with the engine down or the message lost, the seat's
-// 46 s / 1 h reconnect window still ends it.
+// `match:abandon` carries { gameId, userId }: the engine resolves the seat and
+// finalizes the departure under its game lock. Best effort, like `rooms:changed`:
+// if the message is lost, the seat's reconnect window still ends it.
 export const MATCH_ABANDON_CHANNEL = 'match:abandon';
 
 export async function publishMatchAbandon(
@@ -58,11 +56,9 @@ export const chatSeqKey = (ch: string): string => `chat:${ch}:seq`;
 // backend reads the same list when it writes a row's transcript.
 export const gameChatChannel = (gameId: string): string => `game:${gameId}`;
 
-// `blocks:changed` carries { a, b, blocked }: a block minted here has to be applied
-// inside the room, which is where the chat lines and their sequence live. The engine
-// stamps the cut with its own sequence, so no clock crosses the wire. Best effort:
-// with the engine down or the message lost, the block still hides the pair in every
-// live room from the next send on, and nothing is retroactively deleted.
+// `blocks:changed` carries { a, b, blocked }: the engine applies the block inside the
+// room and stamps the cut with its own sequence. Best effort: the block still hides
+// the pair from the next live send, and past messages are not deleted.
 export const BLOCKS_CHANGED_CHANNEL = 'blocks:changed';
 
 export async function publishBlocksChanged(

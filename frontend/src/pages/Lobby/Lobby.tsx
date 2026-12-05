@@ -115,10 +115,9 @@ export function Lobby({ guest = false }: { guest?: boolean } = {}) {
     setStartError(null);
     setStarting(true);
     try {
-      // `canStart` guarantees a host seat, so `hostSeat` is narrowed here.
-      // Guest launch: PvE only, and none of mode/playerCount/seatColors come from here;
-      // the server forces the mode and derives the count. The guest's corner and the
-      // bot colours travel, so the seats shown are the seats dealt.
+      // `canStart` guarantees a host seat, so `hostSeat` is narrowed here. A guest launch
+      // is PvE only: the server forces the mode and count, while the guest's corner and
+      // bot colours travel so the seats shown are the seats dealt.
       if (guest) {
         const botsSeated = visible.filter((s) => s.type === 'bot').length;
         const botColors = visible.filter((s) => s.type === 'bot').map((s) => s.color);
@@ -167,7 +166,7 @@ export function Lobby({ guest = false }: { guest?: boolean } = {}) {
         .filter((n): n is string => n !== null);
       // The seated cards' colours in card order. `seatColors` travels because a room that skips a corner
       // must not be re-densified: the engine seats exactly these colours. It does NOT decide who moves
-      // first — turn order is colour order (blue → red → green → yellow).
+      // first: turn order is colour order (blue → red → green → yellow).
       const seatColors = visible.filter(isOccupiedSeat).map((s) => s.color);
       const res = await postApi<{
         gameId: string;
@@ -258,7 +257,7 @@ export function Lobby({ guest = false }: { guest?: boolean } = {}) {
                 onPickColor={setPaletteCard}
               />
 
-              {/* RETURN TO GAME LOBBY BUTTON — centred for the same reason as LAUNCH:
+              {/* RETURN TO GAME LOBBY BUTTON: centred for the same reason as LAUNCH:
                   the shared `RETRO_BTN` is an `inline-flex` row with no `justify`. */}
               <button
                 className={`${RETRO_BTN} justify-center`}

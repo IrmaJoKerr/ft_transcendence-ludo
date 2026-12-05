@@ -27,7 +27,7 @@ function glassEdge(glass: PlateCircle): { x: number; y: number; fromLeft: boolea
 
 // Whether traffic has crossed the whole window and may be seeded again: past the far edge of the
 // glass, or lost above/below it. `vx` decides which edge is the far one, so an object still
-// outside the near edge — where it was just seeded — is not reseeded.
+// outside the near edge (where it was just seeded) is not reseeded.
 function leftGlass(thing: { x: number; y: number; vx: number }, glass: PlateCircle): boolean {
   const dy = Math.abs(thing.y - glass.cy);
   if (dy > glass.r) return true;

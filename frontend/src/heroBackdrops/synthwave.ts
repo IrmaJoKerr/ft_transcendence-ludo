@@ -11,7 +11,7 @@ const LABEL_HALO = [
   [0, 1],
 ] as const;
 
-// The 80s card: the era's own still, drifting stars and the marquee on top — or, until that still
+// The 80s card: the era's own still, drifting stars and the marquee on top, or, until that still
 // decodes, the sunset this card used to be: a banded sun, a horizon grid running towards the
 // camera, and the same stars and marquee over it.
 export function paintSynthwave(
@@ -39,12 +39,12 @@ export function paintSynthwave(
 
   const plated = paintPlate(ctx, scene.plate, state);
 
-  // 2. Distant Sun — only as the fallback. The still carries a sun of its own,
+  // 2. Distant Sun: only as the fallback. The still carries a sun of its own,
   //    drawn as the upper half of a disc with its rim on the horizon, so the two
   //    compositions are the same shot: whichever is up, the frame does not jump.
   if (!plated) paintSun(ctx, scene);
 
-  // 3. Floating Stars — over either ground. The still's sky is a still; these are
+  // 3. Floating Stars: over either ground. The still's sky is a still; these are
   //    the only thing in it that moves.
   state.stars.forEach((st) => {
     st.y += st.speed;
@@ -55,7 +55,7 @@ export function paintSynthwave(
     ctx.fill();
   });
 
-  // 4. Horizon Perspective Grid — the other half of the drawn card, retired with
+  // 4. Horizon Perspective Grid: the other half of the drawn card, retired with
   //    the sun: the still's ground already carries one, in the same perspective
   //    from the same vanishing point, so a second would only fight it.
   if (!plated) paintGrid(ctx, scene, frame.gridOffset);

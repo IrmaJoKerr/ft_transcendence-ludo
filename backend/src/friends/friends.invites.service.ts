@@ -254,10 +254,8 @@ export class FriendsInvitesService {
   }
 
   // POST /api/friends/challenges/:friendId/decline
-  //
-  // A refusal is the only act the ladder counts. A challenge that simply expires
-  // costs nothing: ignoring one is not the same as answering it, so a player who was
-  // not looking at the screen is never locked out of the next one.
+  // A refusal is the only act the ladder counts. An ignored challenge expires without
+  // changing the cooldown; only an explicit decline answers the duel.
   async declineChallenge(userId: string, fromUserId: string) {
     const pending = await this.readPending(userId, fromUserId);
     if (pending?.kind !== 'challenge' || pending.fromUserId !== fromUserId)
@@ -276,12 +274,9 @@ export class FriendsInvitesService {
     return { ok: true, ...ladder };
   }
 
-  // The offers this caller has out, one entry per friend. Each is skipped when its
-  // stamp is past CHALLENGE_TTL_MS, and a room invite is also skipped when its room
-  // is no longer waiting — a friend who already joined, or a room that ended, spends
-  // the record early, which is what lets a re-challenge after a join through. A
-  // challenge has no room to check: its accept or decline deletes the entry, so its
-  // own age is the only lifetime it has.
+  // The offers this caller has out, one per friend. An offer past CHALLENGE_TTL_MS is
+  // skipped; a room invite is also skipped once its room is no longer waiting, which
+  // lets a re-challenge after a join through. A challenge's accept or decline deletes it.
   private async sentChallenges(userId: string): Promise<SentChallenge[]> {
     const raw = await this.redis.hgetall(`challenge:${userId}`);
     const now = Date.now();
@@ -328,11 +323,9 @@ export class FriendsInvitesService {
     await this.redis.expire(key, Math.ceil(CHALLENGE_TTL_MS / 1000) + 60);
   }
 
-  // The invitee's own record of one offer, whichever act sent it. Written with the
-  // notification, so the bell that re-reads after a reload and the accept that
-  // answers it read the same facts. One field per sender, exactly the shape
-  // `challenge:<userId>` has had since 19.6: two live offers coexist, and a newer
-  // sender can no longer overwrite an older offer's slot (22.6).
+  // The invitee's record of one offer, written with its notification. One field per
+  // sender keeps two live offers separate, so a newer sender cannot overwrite an older
+  // slot.
   private async rememberPending(userId: string, fromUserId: string, record: PendingInvite) {
     const key = `invite:${userId}`;
     await this.redis.hset(key, fromUserId, JSON.stringify(record));
@@ -385,12 +378,9 @@ export class FriendsInvitesService {
     return rows.sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0));
   }
 
-  // The invitee's side of every open offer: each staged record, plus the one fact that
-  // cannot be stored — whether the room still waits. `expired` is computed on read
-  // because a stored flag would need a writer on every way a room can start or end, and
-  // the record itself stays until its TTL so the reader sees EXPIRED rather than
-  // nothing at all. A challenge has no room yet, so it cannot be stale: its own TTL is
-  // the whole of its life (19.6).
+  // The invitee's open offers: each staged record plus whether its room still waits.
+  // `expired` is computed on read so every room start or end needs no writer; the record
+  // stays until TTL. A challenge has no room, so only its own TTL applies.
   async getPendingInvites(userId: string) {
     const rows = await this.readPendingAll(userId);
     return Promise.all(
@@ -445,10 +435,9 @@ export class FriendsInvitesService {
     return pair;
   }
 
-  // The ladder, read off the row the gate already loaded, so a refusal costs no extra
-  // read on the send path. It gates challenges and not room invites: a decline is an
-  // answer to a duel, so a refusal suspends the duels *toward* the refuser — not the
-  // offers of a seat, and not the challenges the refuser sends themselves.
+  // The refusal ladder, read from the row the gate already loaded. It gates challenges,
+  // not room invites: a refusal suspends duels toward the refuser, not the offers of a
+  // seat or the challenges that seat sends.
   private assertNoRefusalCooldown(pair: RefusalPairLike, friendId: string) {
     const { until } = refusalSide(pair, friendId);
     const wait = until ? until.getTime() - Date.now() : 0;

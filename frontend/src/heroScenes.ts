@@ -47,7 +47,7 @@ export const SYNTHWAVE_80S_CFG: Synthwave80sScene = {
   plate: {
     src: cityscapeArt,
     // The art's own horizon (measured: 0.62 of its height) on the card's horizon,
-    // which is `horizonY` (260) — the skyline stays above the grid below it, so the
+    // which is `horizonY` (260): the skyline stays above the grid below it, so the
     // swap from the drawn fallback is invisible.
     horizon: 0.62,
     at: 260,

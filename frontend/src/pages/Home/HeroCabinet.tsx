@@ -55,7 +55,7 @@ export function HeroCabinet({
                         print the same two lines: the two cards are the same card now,
                         so the copy no longer asks which theme is on. It is also the
                         cabinet's one control: the screen around it is a picture, so a
-                        click on the art is not a launch — Space or Enter still are,
+                        click on the art is not a launch: Space or Enter still are,
                         from anywhere on the page. */}
           <div
             className={ARCADE_START_OVERLAY}

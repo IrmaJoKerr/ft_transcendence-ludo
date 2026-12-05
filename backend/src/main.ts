@@ -52,19 +52,9 @@ function validationExceptionFactory(errors: ValidationError[]): BadRequestExcept
   return new BadRequestException({ statusCode: 400, message, error: 'Bad Request' });
 }
 
-// Engine-to-backend result posts carry the room's chat transcript (M3), and a long
-// game's channel is a few hundred kilobytes: Express's 100 kB default would refuse the
-// very report that writes the rows. Two json parsers split the URL space instead of one
-// global cap, so the raised limit is the two engine routes' own and an ordinary request
-// can never grow.
-//
-// What a `type` function answers is load-bearing, and it is not a media type: body-parser
-// takes a function `type` as its own `shouldParse` test and reads the answer as a boolean,
-// so a truthy return parses the body whatever Content-Type it carries. Answering with the
-// string 'application/json' therefore parsed every bodied request, multipart included, in
-// the 100 kB parser, which refused the avatar upload before multer ever saw the file. Both
-// predicates are content-type tests instead: `false` skips a request without touching its
-// stream, so the other parser still gets to read it.
+// Engine result posts can reach a few hundred kilobytes, so their two routes get a 2 MB
+// parser; all other requests keep the 100 kB default. Each `type` predicate tests the
+// Content-Type, not a media type, so a false answer leaves the stream for the other parser.
 const ENGINE_BODY_LIMIT = '2mb';
 const DEFAULT_BODY_LIMIT = '100kb';
 

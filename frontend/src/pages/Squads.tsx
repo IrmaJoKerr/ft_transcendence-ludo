@@ -27,8 +27,8 @@ import {
 // MEET THE SQUADS: four squads a decade, drawn in the colours they play.
 
 // The colour word, then the colour's own separator, then the nickname
-//  (`RED — GOLD PLATE CREW`), the rule the board's prison labels already follow. The
-//  separator lives here rather than in the locale: it is punctuation, not a word.
+// (`RED` + separator + `GOLD PLATE CREW`), the rule the board's prison labels follow.
+// The separator lives here rather than in the locale: it is punctuation, not a word.
 const NICK_SEPARATOR = ' — ';
 
 // `red` -> `Red`: the locale keys are `nickRed70`/`bioRed80`, one per seat.
@@ -57,7 +57,7 @@ export function Squads() {
           the window is the only part that grows (a full-length bio in three locales),
           so it takes the scroll and the heading, the era badge and the way back stay
           where they are. `h-screen` on the row and `h-full` on the column are what
-          give the window a height to shrink into — with `min-h-screen` the column was
+          give the window a height to shrink into: with `min-h-screen` the column was
           content-sized, the window outgrew the 100vh root and an 800px window clipped
           the second row of squads with nothing to scroll (found in the 34 item-2 pass). */}
       <div className="relative z-10 box-border flex h-screen w-full flex-row items-start justify-center gap-7 px-6 py-8">
@@ -137,7 +137,7 @@ export function Squads() {
               style={{
                 display: 'grid',
                 // Two columns, not "as many as fit" (34, item 2): the four squads sit in `BOARD_QUADRANTS` order,
-                // so a third column would put blue on the top row and leave yellow under red — the board's 2x2,
+                // so a third column would put blue on the top row and leave yellow under red: the board's 2x2,
                 // read wrong.
                 gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, max(320px, 45%)), 1fr))',
                 gap: 16,

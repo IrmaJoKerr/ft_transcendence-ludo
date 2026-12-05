@@ -26,15 +26,15 @@ export type HeroFrame = { time: number; gridOffset: number };
 
 // What a scene carries between frames: its starfield, seeded once per scene, the
 //  scene's own still once it has decoded (`sceneArt`), and whatever drifts across
-//  the card — stars on the 80s card, streaks and stones on the 70s one.
+//  the card: stars on the 80s card, streaks and stones on the 70s one.
 export type SceneState = {
   stars: Star[];
   plateImg?: HTMLImageElement;
   meteors?: Meteor[];
   rocks?: Rock[];
   // The 70s card's frame, keyed off the still once it decodes: the pixels the sky
-  //  must not be painted over. Null until the still is there, and forever if it is
-  //  not — a card with no picture has no frame to hide anything behind.
+  // must not be painted over. Null until the still is there, and forever if it is not.
+  // A card with no picture has no frame to hide anything behind.
   frameMask?: HTMLCanvasElement | null;
   // The layer the stones and streaks are drawn into before the frame cuts them.
   skyLayer?: HTMLCanvasElement;

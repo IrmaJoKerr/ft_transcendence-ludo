@@ -66,7 +66,7 @@ export class FriendshipEventsService {
   }
 
   // A membership mutation committed: publish one record per direction, each with
-  // that side's own state. Never throws — a live-update failure must not fail the
+  // that side's own state. Never throws, so a live-update failure cannot fail the
   // write that caused it.
   async publishPair(aId: string, bId: string): Promise<void> {
     try {

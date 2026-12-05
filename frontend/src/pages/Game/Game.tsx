@@ -1,214 +1,65 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Board } from '../../components/Board';
-import { CaptureBurst } from '../../components/CaptureBurst';
-import { GoalBurst } from '../../components/GoalBurst';
-import { GoalCard, GOAL_CARD_ASPECT, GOAL_CARD_MAX_PX } from '../../components/GoalCard';
-import { GoalConfetti } from '../../components/GoalConfetti';
-import { Die, DiceFace } from '../../components/Die';
-import { RoomRuleToggle } from '../../components/RoomRuleToggle';
 import { avatarSeed, localizedBotName, localizedColor } from '../../utils/botName';
 import { applyEvent, initialView } from '../../game/reducer';
 import { LOG_CAP, type LogEntry, type PlayerColor, type PlayerMeta } from '../../game/types';
-import { ClashOverlay } from '../../game/ClashOverlay';
-import {
-  ResultFx,
-  FLASH_CARD_ASPECT,
-  FLASH_CARD_STAGE_MAX_PX,
-  FLASH_CARD_VIEWBOX,
-} from '../../game/ResultFx';
 import { stepToCell } from '../../game/boardGeometry';
 import {
-  CAPTURE_CARD_FADE_MS,
   CAPTURE_CARD_GRACE_MS,
   CAPTURE_CARD_MS,
   CARD_HOLD_MARGIN_MS,
-  DICE_ROLL_ANIM_MS,
-  DICE_SPIN_MAX_MS,
-  DICE_SPIN_MIN_MS,
-  GOAL_CARD_FADE_MS,
-  GOAL_CARD_MS,
   MOVE_STEP_ANIM_MS,
 } from '../../__shared__/timing.constants';
 import {
-  CAPTURE_FX_AFTER_CARD_MS,
-  CAPTURE_FX_CARD_OPACITY,
-  CAPTURE_FX_MS,
-  DICE_BRAKE_ARM_MS,
   PENDING_MOVE_GUARD_MS,
   RESULTS_MODAL_DELAY_MS,
+  MOVE_FX_WATCHDOG_MS,
   clashCardMs,
-  diceLandAt,
   diceRollMs,
-  diceTapClosesAt,
+  fallbackRollPlan,
   goalCelebrationMs,
 } from '../../game/timing';
+import { isRollPlan } from '../../__shared__/roll.types';
+
+type DiceTapEvent = { rollId?: unknown; elapsedMs?: unknown; flops?: unknown };
 import { navigate } from '../../router';
 import { connectSocket } from '../../socket';
 import type { RoomRules } from '../../socket';
 import { postApi, translateErrorCode } from '../../api';
-import { WALL_BREAKER_TOKEN_CAP } from '../../__shared__/clash.constants';
-import { useApp, isOccupiedSeat, type LastResult, type ResultPlayer, type Seat } from '../../store';
+import { useApp, type ResultPlayer } from '../../store';
+import { SEAT_HUES, seatsAsResultPlayers } from './gamePageHelpers';
+import { rowAsLastResult, withLog, type SeatResultAnswer } from './gameResultMapping';
+import {
+  CARD_ROOM_OVERHANG,
+  WALL_BREAKER_PANEL_GAP,
+  WALL_BREAKER_PANEL_W,
+} from './gameLayoutConstants';
 import { SEAT_COLORS } from '../../theme';
-import { UserAvatar } from '../../components/UserAvatar';
-import { CyberButton, CyberModal } from '../../components/CyberModal';
-import { GameRulesModal } from '../../components/GameRulesModal';
-import { ControlsSettingsModal } from '../../components/ControlsSettingsModal';
-import { ResultsModal } from '../../components/ResultsModal';
-import { ChatCard } from '../../components/ChatCard';
-import type { ChatCardLine, ChatCardStatus } from '../../components/chatCardTypes';
-import { ChatNameCard } from '../../components/ChatNameCard';
-import type { ChatNameCardTarget } from '../../components/ChatNameCard';
-import { InviteComms } from '../../components/InviteComms';
-import { useFriendships } from '../../hooks/useFriendships';
-import { useChatFeed } from '../../hooks/useChatFeed';
+import { GameBoardColumn } from './GameBoardColumn';
+import { GameChatPanel } from './GameChatPanel';
+import { GameHeader } from './GameHeader';
+import { PilotRoster } from './PilotRoster';
+import { TacticalSidebar } from './TacticalSidebar';
+import type { ChatCardLine } from '../../components/chatCardTypes';
+import { useGameChat } from './useGameChat';
+import { useGameFx } from './useGameFx';
+import { useGameLayoutFit } from './useGameLayoutFit';
+import { useRollController } from './useRollController';
+import { useWallBreaker } from './useWallBreaker';
+import { GameModals } from './GameModals';
 import { retroAudio } from '../../utils/audio';
 import {
   CRT_SCREEN,
   APP_WRAPPER,
-  HERO_SECTION,
-  HERO_TITLE,
-  RETRO_BADGE,
   RETRO_WINDOW,
   WINDOW_HEADER,
   GAME_WINDOW_HEADER_EXTRA,
   WINDOW_BODY,
   RETRO_BTN,
-  INLINE_CHIP,
 } from '../../styles/tw';
 
-const SEAT_HUES: Record<PlayerColor, string> = {
-  red: '#ff007f',
-  green: '#00ff88',
-  yellow: '#ffe600',
-  blue: '#00f0ff',
-};
-
-// Compact die for the "Last Rolled" box in the player rows: the cube's own face at 38 px.
-function MiniDie({ value }: { value: number }) {
-  return <DiceFace value={value} size={38} />;
-}
-
-// Last-resort roster for a result card, built from the seats this screen created, used when the
-// engine's own player list never arrived.
-function seatsAsResultPlayers(seats: Seat[], you: string): ResultPlayer[] {
-  return seats.filter(isOccupiedSeat).map((seat) => ({
-    color: seat.color,
-    username: seat.type === 'you' ? you : seat.name,
-    isBot: seat.type === 'bot',
-    piecesInGoal: 0,
-  }));
-}
-
-// One seat of a row's snapshot, as the backend keeps it
-// (backend/src/match/match.postgame.service.ts): the row renders with no join.
-type SnapshotSeat = {
-  username: string;
-  displayName: string;
-  color: string; // uppercase, matching PlayerColor
-  rank: number | null;
-  isBot: boolean;
-  abandoned?: boolean;
-  piecesInGoal?: number;
-};
-
-// The answer to GET /api/game/:id/result, for the caller's own seat. `pending` means
-// the room is still live for the others, `unknown` means there is nothing to wait for.
-type SeatResultAnswer = {
-  state: 'unknown' | 'pending' | 'finished';
-  row: {
-    gameId: string;
-    gameType: 'PVP' | 'PVE';
-    gameModes: { playerCount?: number } | null;
-    status: 'COMPLETED' | 'ABANDONED';
-    rank: number;
-    participants: SnapshotSeat[];
-  } | null;
-};
-
-// The result card, rebuilt from the row the backend keeps. This is the only path that reaches a
-// seat that was away when its room ended: the frame that ends a match is addressed to the sockets
-// still inside the room, so a dropped client's answer has to come from the database.
-function rowAsLastResult(row: NonNullable<SeatResultAnswer['row']>): NonNullable<LastResult> {
-  const seats = Array.isArray(row.participants) ? row.participants : [];
-  const champion = seats.find((seat) => seat.rank === 1 && !seat.abandoned);
-  return {
-    winner: champion ? (champion.color.toLowerCase() as PlayerColor) : null,
-    resultDetail: row.status === 'ABANDONED' ? 'abandoned' : 'four_pieces',
-    mode: row.gameType === 'PVE' ? 'pve' : 'pvp',
-    playerCount: row.gameModes?.playerCount ?? seats.length,
-    players: seats.map((seat) => ({
-      color: seat.color.toLowerCase() as PlayerColor,
-      username: seat.isBot ? seat.displayName || seat.username : seat.username,
-      isBot: seat.isBot,
-      // Only when the row knew it: a seat recorded at its own departure has none, and
-      // its card prints the name alone rather than "0/4".
-      ...(typeof seat.piecesInGoal === 'number' ? { piecesInGoal: seat.piecesInGoal } : {}),
-      abandoned: seat.abandoned === true,
-    })),
-    abandoned: row.status === 'ABANDONED',
-  };
-}
-
-// The recon panel's one write: a frame's entries arrive oldest-first and the panel
-// shows newest-first, capped at LOG_CAP (the engine's own bound). Kept pure and
-// module-level so a socket handler never closes over a stale render.
-function withLog(prev: LogEntry[], entries?: LogEntry[]): LogEntry[] {
-  if (!entries?.length) return prev;
-  return [...[...entries].reverse(), ...prev].slice(0, LOG_CAP);
-}
-
-// The Wall Breaker hand cap is a tunable the engine also counts, so it comes from
-// `common/src/clash.constants.ts`: the wall-break cell draws exactly this many glyph slots, so an
-// empty hand reads as empty rather than as a row that vanished.
-const WALL_BREAKER_PANEL_W = 96;
-const WALL_BREAKER_PANEL_GAP = 10;
-const CARD_ROOM_OVERHANG = 46;
-// The wall-break token glyph. A padlock read as "locked"; dynamite (or a
-// sledgehammer) reads as "breaker", which is what the toggle actually does. One
-// constant, so switching glyphs is one edit.
-const WALL_BREAKER_GLYPH = '🧨';
-
-// The game has two fitted layouts: the 1280 px desktop three-column grid, and
-// landscape tablets from 1024 px, which use a narrower three-column variant.
-// Below 1024 the panels stack and the page keeps its natural scroll.
-const DESKTOP_LAYOUT_QUERY = '(min-width: 1280px)';
-const TABLET_LANDSCAPE_QUERY =
-  '(orientation: landscape) and (min-width: 1024px) and (max-width: 1279px)';
-// The fitted room uses one compact rhythm at every height, so the board grows
-// monotonically with the viewport instead of jumping at a height breakpoint.
-// Below the floor the whole fitted room falls back to its existing one-way zoom;
-// the floor is a layout value, not a scrollbar.
-const MIN_FIT_BOARD_PX = 480;
-
-// The plate the die turns on (38).
-const DIE_STAGE = 180;
-
-// The recon panel's floor. The panel is the flexible remainder of COLUMN 3 above
-// this height; the literal 180 that used to fix its box is now this one floor.
-const RECON_LOG_MIN_HEIGHT = 180;
-
-// Lines the board keeps in memory (M3). The room stores 1,000; the panel paints the tail, and a
-// few hundred is enough scrollback without growing this page's state on every frame of a long
-// game.
-
-// How long the composer waits for the engine's ack before it says the line did not go:
-// an ack that never arrives is a dead socket, not a slow one.
-const CHAT_ACK_TIMEOUT_MS = 4000;
-
-// How long the turn-swap notice stays in the banner's band (20.5). 700 ms was long enough to catch
-// the eye and too short to read a 60-character upper-case line, so it flicked away mid-sentence.
-const TURN_SWAP_NOTICE_MS = 1500;
+// ─── MODULE HELPERS ───
 
 // Where a capture's burst belongs on screen: the viewport centre of the cell the mover landed on.
 function captureBurstAnchor(
@@ -230,6 +81,7 @@ function captureBurstAnchor(
 }
 
 export function Game() {
+  // ─── STORE, IDENTITY AND SEAT HELPERS ───
   const { t } = useTranslation();
   const {
     user,
@@ -249,7 +101,7 @@ export function Game() {
   // effect must not reconnect on a language change.
   const guestNameRef = useRef(t('guest.playerName'));
   guestNameRef.current = t('guest.playerName');
-  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
+
   // The socket-connect effect keys on gameId/token only, so patching
   // activeMatch later can't reopen the socket; its handlers read this ref to
   // still see those patches (see the game docs, Implementation Notes).
@@ -262,28 +114,6 @@ export function Game() {
   userRef.current = user;
   // Whether this socket has been accepted by the engine, i.e. whether it holds a seat at all.
   const joinedRef = useRef(false);
-
-  // **CRT & AUDIO CONTROLS**
-  const [crtEnabled, setCrtEnabled] = useState(true);
-  const [soundMuted, setSoundMuted] = useState(retroAudio.muted);
-  const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
-  const [isSystemModalOpen, setIsSystemModalOpen] = useState(false);
-  const [isControlsModalOpen, setIsControlsModalOpen] = useState(false);
-
-  useEffect(() => {
-    const savedCrt = localStorage.getItem('retro_crt');
-    if (savedCrt === 'false') {
-      setCrtEnabled(false);
-    }
-  }, []);
-
-  const toggleSound = () => {
-    const isMuted = retroAudio.toggleMute();
-    setSoundMuted(isMuted);
-    if (!isMuted) {
-      retroAudio.playUiBeep(520, 0.06);
-    }
-  };
 
   // Custom names typed into the Lobby seat-setup for local (hotseat) seats, keyed
   // by the colour that seat owns: the card's colour IS the seat, so no index maps
@@ -347,6 +177,8 @@ export function Game() {
         };
       });
   };
+
+  // ─── ENGINE STATE ───
   const socketRef = useRef<ReturnType<typeof connectSocket> | null>(null);
   // Once the database says this match is decided, the page never asks for a seat again
   // (M1): a refused join_game re-emits on every reconnect, and each one ends in the same
@@ -357,185 +189,183 @@ export function Game() {
   );
   const viewRef = useRef(view);
   viewRef.current = view;
-  const [moveLogs, setMoveLogs] = useState<LogEntry[]>([]);
-  const moveLogContainerRef = useRef<HTMLDivElement>(null);
-  // The room's channel (M3): the transcript as this seat sees it, and whether the engine socket is
-  // up.
+  const isGameEnded = lastResult != null || view.status === 'finished';
+
   const {
-    lines: chatLines,
-    replace: replaceChatLines,
-    append: appendChatLine,
-  } = useChatFeed<ChatCardLine>();
-  const [chatConnected, setChatConnected] = useState(false);
-  // The card's one status band. It is owned here rather than by the card so a name
-  // card's answer (a refusal, or the confirmation) lands in the same line as a send
-  // refusal.
-  const [chatStatus, setChatStatus] = useState<ChatCardStatus | null>(null);
-  // A comms sender takes the seat colour the roster, token and board already use.
-  const chatNameColor = (line: ChatCardLine) => {
-    const seat = view.players.find((p) => p.userId === line.senderId);
-    return seat ? SEAT_HUES[seat.color] : undefined;
-  };
-  // The pilot whose name was pressed in the transcript, and where the name was: the
-  // card is placed off that rectangle, because the transcript scrolls under the
-  // pointer. The card itself is `ChatNameCard`, the same one the lobby mounts (19.7).
-  const [nameTarget, setNameTarget] = useState<ChatNameCardTarget | null>(null);
-  // The friendship snapshot the name card reads, taken here so opening a card
-  // refetches nothing and so a block can re-read it. The room's transcript needs no
-  // local block filter: the engine's history is already cut for this seat.
-  const { friends, requests, loading: friendsLoading, refresh: refreshFriends } = useFriendships();
-  const [displayedTurn, setDisplayedTurn] = useState<PlayerColor>(activeMatch?.color ?? 'red');
-  const [isRolling, setIsRolling] = useState(false);
-  const isRollingRef = useRef(false);
-  // One roll's clock, in refs: the tap window opens at the tap and closes when SPIN ends, so
-  // no tap is judged against a stale render. `rollStartRef` stays null for a roll this device
-  // did not start, keeping opponent and bot dice un-tap-able.
-  const rollStartRef = useRef<number | null>(null);
-  const rollBrakeAtRef = useRef<number | null>(null);
-  const rollLandAtRef = useRef<number | null>(null);
-  const rollLandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rollAnswerGuardRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rollLandFnRef = useRef<(() => void) | null>(null);
-  const rollValueRef = useRef<number | null>(null);
-  // The spin this roll drew, at `beginRoll` and once (38.E). The die's acts and the tap
-  // window both read it, so a tap can never be judged against a length the die is not
-  // playing; a roll this device only watches uses the ceiling instead (38.8).
-  const rollSpinMsRef = useRef(DICE_SPIN_MAX_MS);
-  // The instant this device caught the die, null until a tap lands and for a roll
-  // nobody tapped. `Die` branches its acts on it: ACUTE and its three-quarter slowdown
-  // in place of SLOWDOWN (38.2).
-  const [dieTapAt, setDieTapAt] = useState<number | null>(null);
-  // The face the roll will land on, known the moment the frame arrives and before the
-  // reducer takes it: FLOP has to settle on the engine's face, and the reducer still waits
-  // for the landing so the movable pieces do not light up mid-spin.
-  const [rollFace, setRollFace] = useState<number | null>(null);
-  // The Space listener is bound once for the page and would otherwise capture a stale
-  // `tapDie`; this ref always points at the newest closure (assigned next to its
-  // definition, the same way `viewRef` is).
-  const tapDieRef = useRef<() => void>(() => {});
-  const [codeCopied, setCodeCopied] = useState(false);
-  const [turnSwapNotice, setTurnSwapNotice] = useState<string | null>(null);
-  // The swap notice's clear timer, held in a ref rather than in its effect's cleanup: that effect
-  // also re-runs for a roster or locale update, and a cleanup on the path that changes no turn would
-  // cancel the clear without rescheduling it, leaving the notice up until the next swap.
-  const turnSwapNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showResultsModal, setShowResultsModal] = useState(false);
+    chatLines,
+    replaceChatLines,
+    appendChatLine,
+    chatConnected,
+    setChatConnected,
+    chatStatus,
+    setChatStatus,
+    chatNameColor,
+    nameTarget,
+    setNameTarget,
+    friends,
+    requests,
+    friendsLoading,
+    refreshFriends,
+    sendChatLine,
+  } = useGameChat({ view, socketRef });
+
   // Reserved engine-error banner: localized text of the last engine socket error
   // (see the 'error' handler below), auto-cleared after a short delay.
   const [engineError, setEngineError] = useState<string | null>(null);
   const engineErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevTurnRef = useRef<PlayerColor | null>(null);
-  const isGameEnded = lastResult != null || view.status === 'finished';
 
-  // The clash result card is an engine-timed freeze: resultCardUntil is on the engine
-  // clock, and the last serverOffset is kept in a ref because the overlay can clear
-  // clash first. The layout effect resyncs before paint and re-enables the tap.
-  const [resultCardOpen, setResultCardOpen] = useState(() => {
-    const until = view.resultCardUntil;
-    return until != null && until > Date.now();
-  });
-  const resultCardOffsetRef = useRef(view.clash?.serverOffset ?? 0);
-  useLayoutEffect(() => {
-    const offset = view.clash?.serverOffset;
-    if (offset != null) resultCardOffsetRef.current = offset;
-    const until = view.resultCardUntil;
-    const remaining = until == null ? 0 : until - (Date.now() + resultCardOffsetRef.current);
-    setResultCardOpen(remaining > 0);
-    if (remaining <= 0) return;
-    const timer = setTimeout(() => setResultCardOpen(false), remaining);
-    return () => clearTimeout(timer);
-  }, [view.resultCardUntil, view.clash?.serverOffset]);
+  // ─── SHELL STATE AND CONTROLS ───
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
 
-  // The room's own closing clock (R14/R20): the engine publishes `closesAt` while a waiting PvP room
-  // sits below quorum, and this only counts down to that number. Bots never get impatient and a
-  // started game's clock is the seat's reconnect window, so no other room has one.
-  const [roomClock, setRoomClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (view.closesAt == null) return;
-    setRoomClock(Date.now());
-    const id = setInterval(() => setRoomClock(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [view.closesAt]);
-  const roomClosesInS =
-    view.closesAt == null ? null : Math.max(0, Math.ceil((view.closesAt - roomClock) / 1000));
-  const roomClosesLabel =
-    roomClosesInS == null
-      ? null
-      : `${Math.floor(roomClosesInS / 60)}:${String(roomClosesInS % 60).padStart(2, '0')}`;
+  const [crtEnabled, setCrtEnabled] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(retroAudio.muted);
+  const [isAbortModalOpen, setIsAbortModalOpen] = useState(false);
+  const [isSystemModalOpen, setIsSystemModalOpen] = useState(false);
+  const [isControlsModalOpen, setIsControlsModalOpen] = useState(false);
 
-  // Box-by-box move animation: while set, Board renders this piece at `step`
-  // instead of its real (already-updated) logical position. See the piece_moved
-  // handler below, which steps through the server's `path`.
-  const [animatingPiece, setAnimatingPiece] = useState<{ pieceId: string; step: number } | null>(
-    null,
-  );
-  const animTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [isMovingPiece, setIsMovingPiece] = useState(false);
-  const isMovingPieceRef = useRef(false);
+  const toggleSound = () => {
+    const isMuted = retroAudio.toggleMute();
+    setSoundMuted(isMuted);
+    if (!isMuted) {
+      retroAudio.playUiBeep(520, 0.06);
+    }
+  };
+
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [showResultsModal, setShowResultsModal] = useState(false);
+
+  const copyRoomCode = () => {
+    if (!activeMatch?.inviteCode) return;
+    retroAudio.playUiBeep(720, 0.06);
+    navigator.clipboard
+      .writeText(activeMatch.inviteCode)
+      .then(() => {
+        setCodeCopied(true);
+        setTimeout(() => setCodeCopied(false), 1500);
+      })
+      .catch((err) => {
+        console.error('Failed to copy room code:', err);
+      });
+  };
+
+  // The key-shift row's own count. Re-enabling the mutator restores this instead of
+  // resetting to 1, while the room's canonical value stays `view.clashKeyShift` (the
+  // engine forces 0 when clash is off, so the view cannot remember the count for us).
+  const [clashShiftCount, setClashShiftCount] = useState<1 | 2>(1);
+
+  // ─── ROLL, FX AND WALL BREAKER ───
   // Set when move_piece emits, cleared on piece_moved/rejection: blocks a
   // second click from firing a duplicate move the engine rejects.
   const pendingMoveRef = useRef(false);
-  // Capture burst FX: a short ring + sparks on the landing square when a piece
-  // is captured. Set at the end of the mover's walk and cleared after the burst
-  // plays out, so it is visual only and never touches game state.
-  const [captureFx, setCaptureFx] = useState<{ color: string; to: number } | null>(null);
-  // A clash capture lands behind the result card, so the card gets a dim copy of the
-  // burst at the cell (viewport coordinates, measured when the move landed) while the
-  // board's real copy waits for the card to go. Alive exactly as long as the card.
-  const [cardCaptureFx, setCardCaptureFx] = useState<{
-    color: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  // The opt-in capture flash card (25.6): a non-clash capture, when the room rule is on, paints the
-  // capture gesture top-centre over the board.
-  const [flashCard, setFlashCard] = useState<{
-    id: number;
-    attacker: PlayerColor;
-    defender: PlayerColor;
-  } | null>(null);
-  const flashCardSeq = useRef(0);
+  const isMovingPieceRef = useRef(false);
+  // Set when a remote move frame overtakes the die that roll is still drawing. The
+  // landing then settles the die and keeps the roll's log line, but must not dispatch
+  // the older `dice_rolled`, which would rewind the turn and legal moves.
+  const rollSupersededRef = useRef(false);
+  // Backstop for the move presentation flags. Armed on every `piece_moved` with the
+  // longest walk that move can play; if a frame/timer is ever lost, it puts the flags
+  // (and the turn gate) back at rest instead of leaving ROLL withheld until a reload.
+  const moveFxWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const canRollRef = useRef(false);
   // The roll guard is TIME-bounded, not tied to the card's state: the state lingers until
   // the next event (25.6 item 3), but a roll must reopen once the card has visually gone,
   // or the capturer's own bonus re-roll would deadlock behind a card nothing else clears.
   const flashCardGuardUntilRef = useRef(0);
-  // The goal celebration: a burst on the last step's cell, then one overlay for
-  // `goalCelebrationMs` - confetti with effects off, the ramp card with them on. `count` is
-  // pieces home after the move, `id` forces a remount, and the end is dated when queued.
-  const [goalFx, setGoalFx] = useState<{
-    id: number;
-    color: PlayerColor;
-    x: number;
-    y: number;
-    count: number;
-  } | null>(null);
-  const goalFxSeq = useRef(0);
-  const goalFxEndsAtRef = useRef<number | null>(null);
-  const goalFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Wall Breaker: the token-priced exit is armed explicitly, so a tap in prison can
-  // never spend a token by accident. The arm switch lives on the server
-  // (`PlayerMeta.wallBreakerArmed`), and the engine blocks an unarmed seat at a wall.
-  const wallBreakMoves = useMemo(
-    () => view.legalMoves.filter((m) => m.spendsWallBreakerToken),
-    [view.legalMoves],
-  );
-  const armSeat = view.players.find((p) => p.color === view.currentTurn);
-  const breakerArmed = armSeat?.wallBreakerArmed === true;
-  // Arming needs a token in hand: the engine refuses an arm without one, and the
-  // column disables the button. The engine also refuses an arm out of turn.
-  const canArmBreaker = view.clashMode === true && (armSeat?.wallBreakerTokens ?? 0) > 0;
-  const toggleWallBreakArm = () => {
-    if (!canArmBreaker) return;
-    retroAudio.playUiBeep(breakerArmed ? 420 : 880, 0.06, 'square');
-    socketRef.current?.emit('arm_wall_breaker', !breakerArmed);
+  const {
+    isRolling,
+    isRollingRef,
+    remoteRollRef,
+    rollStartRef,
+    rollBeganAtRef,
+    rollLandAtRef,
+    rollLandFnRef,
+    rollPlan,
+    rollPlanRef,
+    dieTapAt,
+    dieTapFlops,
+    rollFace,
+    setRollFace,
+    beginRoll,
+    beginRemoteRoll,
+    adoptLocalRoll,
+    applyRemoteTap,
+    resetRoll,
+    tapDie,
+    clearRollTimers,
+  } = useRollController({
+    canRollRef,
+    flashCardGuardUntilRef,
+    isMovingPieceRef,
+    pendingMoveRef,
+    socketRef,
+    viewRef,
+  });
+  const {
+    moveLogs,
+    setMoveLogs,
+    moveLogContainerRef,
+    effectiveTurn,
+    turnSwapNotice,
+    animatingPiece,
+    setAnimatingPiece,
+    animTimerRef,
+    isMovingPiece,
+    setIsMovingPiece,
+    captureFx,
+    setCaptureFx,
+    captureFxTimerRef,
+    moveSettleTimerRef,
+    clearMoveGate,
+    clearMoveFx,
+    cardCaptureFx,
+    setCardCaptureFx,
+    pendingCardBurstRef,
+    flashCard,
+    setFlashCard,
+    flashCardSeq,
+    goalFx,
+    setGoalFx,
+    goalFxSeq,
+    goalFxEndsAtRef,
+    goalFxTimerRef,
+    resultCardOpen,
+    roomClosesLabel,
+  } = useGameFx({ view, isRolling, t, localNames });
+  const { wallBreakMoves, breakerArmed, toggleWallBreakArm, showWallBreakerColumn, skipWallBreak } =
+    useWallBreaker({
+      view,
+      viewRef,
+      socketRef,
+      isRolling,
+      isRollingRef,
+      isMovingPieceRef,
+      pendingMoveRef,
+    });
+
+  // A move presentation can never outlive its own walk: this is the one place that
+  // lowers the flags if a socket frame or timer is lost. It re-arms on every move, so
+  // an old watchdog cannot cut a newer move short.
+  const armMoveFxWatchdog = (ms: number) => {
+    if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+    moveFxWatchdogRef.current = setTimeout(() => {
+      moveFxWatchdogRef.current = null;
+      clearMoveGate();
+      isMovingPieceRef.current = false;
+      pendingMoveRef.current = false;
+    }, ms);
   };
-  // The Wall Breaker column is an in-game control, so it starts with the opening roll: in the
-  // waiting room there is no turn to take, the engine refuses an arm ("Game not active"), and every
-  // hand still holds only the dealt starting token.
-  const showWallBreakerColumn = view.clashMode === true && view.status !== 'waiting';
-  // The waiting rail draws the room's own seats, in turn order: `view.players` is one entry per seat
-  // (the engine seats exactly the colours the room was created with), so sorting it by `SEAT_COLORS`
-  // shows the rotation and nothing else — no seat index is involved.
+  const forceClearMoveFx = () => {
+    if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+    moveFxWatchdogRef.current = null;
+    rollSupersededRef.current = false;
+    clearMoveFx();
+    isMovingPieceRef.current = false;
+    pendingMoveRef.current = false;
+  };
+
+  // ─── ROSTER AND LAYOUT ───
+  // The waiting rail draws the room's own seats in turn order: `view.players` is one entry
+  // per seat, so sorting it by `SEAT_COLORS` shows the rotation and no seat index is involved.
   const waitingRailColors: PlayerColor[] =
     view.players.length > 0
       ? [...view.players]
@@ -561,223 +391,34 @@ export function Game() {
   // Both fitted layouts have a panel overhanging its column, so the board placement
   // below is centred at 1280 px and in the narrower tablet-landscape variant; only the
   // stacked below-1024 layout keeps the panels above and below the board.
-  const [desktopLayout, setDesktopLayout] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_LAYOUT_QUERY).matches,
-  );
-  const [tabletLayout, setTabletLayout] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(TABLET_LANDSCAPE_QUERY).matches,
-  );
-  const fittedLayout = desktopLayout || tabletLayout;
-  // One fitted rhythm: the board's floor needs the closer rows, and a height
-  // breakpoint would make the board shrink as the window grew past it.
-  const compactFit = fittedLayout;
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const desktop = window.matchMedia(DESKTOP_LAYOUT_QUERY);
-    const tablet = window.matchMedia(TABLET_LANDSCAPE_QUERY);
-    const sync = () => {
-      setDesktopLayout(desktop.matches);
-      setTabletLayout(tablet.matches);
-    };
-    sync();
-    desktop.addEventListener('change', sync);
-    tablet.addEventListener('change', sync);
-    return () => {
-      desktop.removeEventListener('change', sync);
-      tablet.removeEventListener('change', sync);
-    };
-  }, []);
-  // The banner's corner cluster belongs to the three-column 1280 px layout: below it the
-  // stacked header has the full width and the flanks have nowhere to sit.
-  const [cornerBanner, setCornerBanner] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(DESKTOP_LAYOUT_QUERY).matches,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia(DESKTOP_LAYOUT_QUERY);
-    setCornerBanner(mq.matches);
-    const sync = () => setCornerBanner(mq.matches);
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
-  // Fitted board placement: split the slack left after the roster's overhang and the
-  // grid gap evenly on both sides, so the blank gutter before the board equals the one
-  // after it. The max() clamps the margin to 0 when the column width binds first.
-  const fitRef = useRef<HTMLDivElement | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const controlsRef = useRef<HTMLDivElement | null>(null);
-  const actionsRef = useRef<HTMLDivElement | null>(null);
-  const [fitHeights, setFitHeights] = useState({ header: 0, controls: 0, actions: 0 });
-  const [fitZoom, setFitZoom] = useState(1);
-  const [fitPass, setFitPass] = useState(0);
-
-  // Measure the three rows the board must share the viewport with: the header, the
-  // controls row and the action stack. The observer catches a wrapped name or a
-  // mode change; the dependency list re-attaches it when a row mounts.
-  useLayoutEffect(() => {
-    if (!fittedLayout) {
-      setFitHeights((prev) =>
-        prev.header === 0 && prev.controls === 0 && prev.actions === 0
-          ? prev
-          : { header: 0, controls: 0, actions: 0 },
-      );
-      return;
-    }
-    const measure = () => {
-      const next = {
-        header: headerRef.current?.offsetHeight ?? 0,
-        controls: controlsRef.current?.offsetHeight ?? 0,
-        actions: actionsRef.current?.offsetHeight ?? 0,
-      };
-      setFitHeights((prev) =>
-        prev.header === next.header &&
-        prev.controls === next.controls &&
-        prev.actions === next.actions
-          ? prev
-          : next,
-      );
-    };
-    measure();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    for (const element of [headerRef.current, controlsRef.current, actionsRef.current]) {
-      if (element) observer?.observe(element);
-    }
-    window.addEventListener('resize', measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [fittedLayout, view.status, view.clashMode, isGameEnded, activeMatch?.mode]);
-
-  // `document.fonts.ready` and a resize are fresh measurement passes, not a second
-  // layout system: they only bump the key the zoom pass reads.
-  useEffect(() => {
-    const bump = () => setFitPass((value) => value + 1);
-    window.addEventListener('resize', bump);
-    let cancelled = false;
-    void document.fonts.ready.then(() => {
-      if (!cancelled) bump();
-    });
-    return () => {
-      cancelled = true;
-      window.removeEventListener('resize', bump);
-    };
-  }, []);
-
-  // The one measured correction. Each pass clears the inline zoom and divided
-  // height, reads the wrapper's natural overflow, then sets the factor. A one-way
-  // shrink cannot oscillate, and the stacked layout is never zoomed.
-  useLayoutEffect(() => {
-    if (!fittedLayout || !fitRef.current) {
-      setFitZoom((prev) => (prev === 1 ? prev : 1));
-      return;
-    }
-    const element = fitRef.current;
-    const previous = {
-      zoom: element.style.zoom,
-      height: element.style.height,
-      maxHeight: element.style.maxHeight,
-    };
-    element.style.zoom = '1';
-    element.style.height = '100dvh';
-    element.style.maxHeight = '100dvh';
-    const width = Math.max(1, element.scrollWidth);
-    const height = Math.max(1, element.scrollHeight);
-    element.style.zoom = previous.zoom;
-    element.style.height = previous.height;
-    element.style.maxHeight = previous.maxHeight;
-    const factor = Math.min(
-      1,
-      Math.max(0.8, Math.min(window.innerWidth / width, window.innerHeight / height)),
-    );
-    setFitZoom((prev) => (Math.abs(prev - factor) < 0.001 ? prev : factor));
-  }, [
+  const {
     fittedLayout,
+    tabletLayout,
+    compactFit,
+    cornerBanner,
+    fitRef,
+    headerRef,
+    controlsRef,
+    actionsRef,
     fitHeights,
-    fitPass,
-    view.status,
-    view.clashMode,
+    fitZoom,
+    boardMaxWidth,
+    boardMarginRight,
+  } = useGameLayoutFit({
+    rosterOverhang,
+    status: view.status,
+    clashMode: view.clashMode,
     isGameEnded,
-    activeMatch?.mode,
-  ]);
+    mode: activeMatch?.mode,
+  });
 
-  // The fitted height cap is the viewport less the wrapper's vertical padding
-  // (8 + 8), the header's 6 px bottom margin, the controls and action stacks' 6 px
-  // top margins, and a 4 px subpixel guard. The board is square, so this cap is also
-  // its width. `max()` is the board's 480 px floor: the measured rows give up their
-  // air first, and only below 480 px does the fitted room use its existing
-  // whole-layout zoom.
-  const fitChrome = 38;
-  const boardCap = fittedLayout
-    ? `max(${MIN_FIT_BOARD_PX}px, min(650px, calc(100dvh - ${fitHeights.header}px - ${fitHeights.controls}px - ${fitHeights.actions}px - ${fitChrome}px)))`
-    : 'min(650px, 66vh)';
-  const boardMaxWidth = fittedLayout ? `min(${boardCap}, 100% - ${rosterOverhang}px)` : boardCap;
-  const boardSlack = `100% - ${boardMaxWidth}`;
-  const boardMarginRight = fittedLayout
-    ? `max(0px, calc((${boardSlack} - ${rosterOverhang}px + var(--game-gap)) / 2))`
-    : undefined;
-
+  // ─── EFFECTS ───
   useEffect(() => {
-    if (moveLogContainerRef.current) {
-      moveLogContainerRef.current.scrollTop = 0;
+    const savedCrt = localStorage.getItem('retro_crt');
+    if (savedCrt === 'false') {
+      setCrtEnabled(false);
     }
-  }, [moveLogs.length]);
-
-  // Only update displayedTurn when the player is actually allowed to roll the dice
-  // (i.e. not while piece is stepping, capture animation is running, or dice is rolling)
-  useEffect(() => {
-    if (!isMovingPiece && !animatingPiece && !captureFx && !isRolling) {
-      setDisplayedTurn(view.currentTurn);
-    }
-  }, [view.currentTurn, isMovingPiece, animatingPiece, captureFx, isRolling]);
-
-  const effectiveTurn = displayedTurn;
-
-  useEffect(() => {
-    if (view.status === 'waiting') return;
-    if (prevTurnRef.current && prevTurnRef.current !== effectiveTurn) {
-      const nextTurnPlayer = view.players.find((p) => p.color === effectiveTurn);
-      const translatedColor = localizedColor(t, effectiveTurn).toUpperCase();
-      const nextName =
-        (localNames[effectiveTurn] ?? '').toUpperCase() ||
-        localizedBotName(t, nextTurnPlayer?.displayName).toUpperCase() ||
-        localizedBotName(t, nextTurnPlayer?.username).toUpperCase() ||
-        translatedColor;
-
-      retroAudio.playUiBeep(640, 0.08, 'sine');
-      setTurnSwapNotice(t('game.turnSwapNotice', { name: nextName, color: translatedColor }));
-      // Restarted, not merely scheduled: a bot can hand the turn on inside the window, and
-      // the second swap's line is the one worth reading. `TURN_SWAP_NOTICE_MS` (not 700) is
-      // the dwell — the line is 60 characters at 0.82rem and was leaving mid-sentence.
-      if (turnSwapNoticeTimerRef.current) clearTimeout(turnSwapNoticeTimerRef.current);
-      turnSwapNoticeTimerRef.current = setTimeout(() => {
-        turnSwapNoticeTimerRef.current = null;
-        setTurnSwapNotice(null);
-      }, TURN_SWAP_NOTICE_MS);
-
-      prevTurnRef.current = effectiveTurn;
-      return;
-    }
-    prevTurnRef.current = effectiveTurn;
-  }, [effectiveTurn, view.status, view.players, localNames, t]);
-  const captureFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The board burst a clash card is holding back: set when the settling move lands,
-  // fired `CAPTURE_FX_AFTER_CARD_MS` after the card goes (see the `view.clash` effect).
-  const pendingCardBurstRef = useRef<{ color: string; to: number } | null>(null);
-
-  const copyRoomCode = () => {
-    if (!activeMatch?.inviteCode) return;
-    retroAudio.playUiBeep(720, 0.06);
-    navigator.clipboard
-      .writeText(activeMatch.inviteCode)
-      .then(() => {
-        setCodeCopied(true);
-        setTimeout(() => setCodeCopied(false), 1500);
-      })
-      .catch((err) => {
-        console.error('Failed to copy room code:', err);
-      });
-  };
+  }, []);
 
   // Set presence status
   useEffect(() => {
@@ -789,6 +430,7 @@ export function Game() {
   useEffect(() => {
     if (!activeMatch) return;
 
+    // ─── SOCKET SETUP ───
     const socket = connectSocket(activeMatch.token);
     socketRef.current = socket;
     matchOverRef.current = false;
@@ -833,6 +475,7 @@ export function Game() {
     // than guessing from local state.
     void querySeatResult(activeMatch.gameId);
 
+    // ─── CONNECTION ───
     socket.on('connect', () => {
       const current = activeMatchRef.current;
       setChatConnected(true);
@@ -869,6 +512,8 @@ export function Game() {
       setChatConnected(false);
     });
 
+    // ─── FOCUS AND JOIN ───
+
     // The other half of the reconnect budget (socket.ts): a frozen or backgrounded
     // tab stops counting attempts, so being looked at again is the trigger, and the
     // seat's own window decides whether that brings the player back.
@@ -884,6 +529,10 @@ export function Game() {
     socket.on('game_joined', (state) => {
       joinedRef.current = true;
       dispatch({ type: 'game_joined', ...(state as object) });
+      // The snapshot supersedes every local presentation: any walk, roll or card a
+      // disconnected/reloaded client missed is not allowed to gate the new state.
+      forceClearMoveFx();
+      resetRoll();
       // The snapshot is the reconciliation point: a reload, a rejoin, a second tab or an
       // engine restart rebuild the whole panel from the log the engine stored. The
       // stored order is oldest-first; the panel renders newest-first.
@@ -900,8 +549,11 @@ export function Game() {
       appendChatLine(payload.line);
     });
 
+    // ─── ENGINE HANDLER ───
     const handleEngineEvent = (state: unknown) => {
       const type = (state as { type?: string }).type;
+
+      // ─── PENDING ROLL FLUSH ───
 
       // A roll is not dispatched where it arrives: the reducer sees it when the die lands, so the moves
       // do not light up mid-spin. Every other frame is applied on arrival, which means a frame that
@@ -911,6 +563,7 @@ export function Game() {
         if (pendingLand) pendingLand();
       }
 
+      // ─── DICE ROLLED ───
       if (type === 'dice_rolled') {
         // A roll ends the beat the flash card explains (25.6 item 3).
         setFlashCard(null);
@@ -919,9 +572,14 @@ export function Game() {
           bonusRoll: boolean;
           forfeited?: boolean;
           log?: LogEntry[];
+          roll?: unknown;
         };
         retroAudio.playLaserSound();
         const arrivedAt = performance.now();
+        rollSupersededRef.current = false;
+        // The engine's plan is authoritative. An older engine that sends none gets the
+        // shared human fallback, so a mixed deploy still lands on the same total.
+        const plan = isRollPlan(e.roll) ? e.roll : fallbackRollPlan();
         // The face FLOP settles on, handed to the die now: the reducer takes the frame at
         // the landing, so `view.diceValue` is still the previous face while the die turns.
         setRollFace(e.value);
@@ -929,8 +587,12 @@ export function Game() {
         // earlier and a slow answer moves it later, and neither path skips the
         // dispatch or the log.
         const land = () => {
+          const superseded = rollSupersededRef.current;
+          rollSupersededRef.current = false;
           resetRoll();
-          dispatch({ type: 'dice_rolled', ...(state as object) });
+          // A move frame that arrived first is the newer truth: keep the roll's line,
+          // never re-apply its turn/legal-move snapshot over the move.
+          if (!superseded) dispatch({ type: 'dice_rolled', ...(state as object) });
           // The engine wrote the line (a roll, or the third-six forfeit) and the frame
           // carries it; the panel never derives one of its own.
           setMoveLogs((prev) => withLog(prev, e.log));
@@ -938,26 +600,30 @@ export function Game() {
         rollLandFnRef.current = land;
         const start = rollStartRef.current;
         if (start == null) {
-          // A roll this device did not start (an opponent's or a bot's): the die plays
-          // the untapped acts at the ceiling, which is the room's one landing instant —
-          // the roller's own drawn spin can only land earlier, never later (38.8).
-          rollSpinMsRef.current = DICE_SPIN_MAX_MS;
-          setIsRolling(true);
-          scheduleLand(arrivedAt + DICE_ROLL_ANIM_MS);
+          // A roll this device did not start (an opponent's or a bot's): the frame carries
+          // the plan, and this watcher's clock begins at its arrival.
+          beginRemoteRoll(plan, e.value, arrivedAt);
           return;
         }
-        // This device's roll. A catch already taken means the die is playing the acute
-        // branch; either way only WHEN it lands changes, never the face.
-        rollValueRef.current = e.value;
-        scheduleLand(diceLandAt(start, rollSpinMsRef.current, arrivedAt, rollBrakeAtRef.current));
+        // This device's roll. The plan is adopted in the candidate slot; the boundary
+        // commit decides whether it or the fallback shapes the spin.
+        adoptLocalRoll(plan, e.value, arrivedAt);
         return;
       }
 
+      // ─── OTHER FRAMES ───
       if (type !== 'piece_moved') {
         dispatch({ type: type ?? 'state_update', ...(state as object) });
       }
 
+      // ─── PIECE MOVED ───
       if (type === 'piece_moved') {
+        // A remote die can still be in the air when its move frame arrives. The move is
+        // the newer truth: mark the pending landing so it settles the die and keeps its
+        // log line, but never re-applies the older roll's turn or legal-move snapshot.
+        if (rollStartRef.current == null && rollLandFnRef.current != null) {
+          rollSupersededRef.current = true;
+        }
         // A move ends the beat the previous card explained (25.6 item 3); this move's own
         // capture re-mounts it below once the walk finishes.
         setFlashCard(null);
@@ -989,11 +655,17 @@ export function Game() {
         // What is left of a spin in flight. Measured here rather than where the walk is
         // scheduled, because the celebration's end is dated below and the roll's tail is part
         // of it.
-        const rollWait = !isRollingRef.current
+        const rollWait = !(isRollingRef.current || remoteRollRef.current)
           ? 0
           : rollLandAtRef.current == null
-            ? DICE_ROLL_ANIM_MS
+            ? rollPlanRef.current
+              ? diceRollMs(rollPlanRef.current)
+              : 0
             : Math.max(0, rollLandAtRef.current - performance.now());
+        // The move owns the flags for at most its roll tail, its walk and the longer
+        // settle (600 on a capture). Past that the watchdog lowers them: a lost settle
+        // timer must never keep the turn pill/ROLL gated until a reload.
+        armMoveFxWatchdog(rollWait + path.length * MOVE_STEP_ANIM_MS + 600 + MOVE_FX_WATCHDOG_MS);
         // A goal path is the one move whose beat outlives the walk, so date the result modal here:
         // roll tail, walk length, then the chosen celebration. `enterGoal` below must not write
         // this; there is one writer.
@@ -1043,8 +715,9 @@ export function Game() {
             }
           }
           const settleMs = e.captured ? 600 : 350;
-          if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
-          captureFxTimerRef.current = setTimeout(() => {
+          if (moveSettleTimerRef.current) clearTimeout(moveSettleTimerRef.current);
+          moveSettleTimerRef.current = setTimeout(() => {
+            moveSettleTimerRef.current = null;
             setCaptureFx(null);
             isMovingPieceRef.current = false;
             setIsMovingPiece(false);
@@ -1094,7 +767,7 @@ export function Game() {
               }
               setAnimatingPiece({ pieceId: e.pieceId, step: path[i] });
               // The last tick of a path onto the goal: the piece is off the board from this
-              // frame on, so this is where the arrival is drawn — by the setter that lands
+              // frame on, so this is where the arrival is drawn, by the setter that lands
               // it, and never by a second pass over the path.
               if (i === path.length - 1 && e.reachedGoal) enterGoal();
             }, MOVE_STEP_ANIM_MS);
@@ -1118,6 +791,7 @@ export function Game() {
           runStepAnimation();
         }
       } else if (type === 'lobby_update') {
+        // ─── LOBBY UPDATE ───
         const e = state as {
           players: Array<{
             username: string;
@@ -1140,11 +814,14 @@ export function Game() {
           setActiveMatch({ ...activeMatchRef.current, color: mine.color });
         }
       } else if (type === 'turn_skipped') {
+        // ─── TURN SKIPPED ───
+
         // The held turn passed without a move: the armed Wall Breaker exit was
         // declined. The reducer clears the moves and moves the turn on; the engine wrote
         // the line naming the seat that skipped, and the frame carries it.
         setMoveLogs((prev) => withLog(prev, (state as { log?: LogEntry[] }).log));
       } else if (type === 'game_ended') {
+        // ─── GAME ENDED ───
         const e = state as { winner: PlayerColor; resultDetail: string };
         retroAudio.playUiBeep(1100, 0.3, 'sawtooth');
         // The winning seat is recorded as four pieces: its last move can still be
@@ -1166,7 +843,7 @@ export function Game() {
           players: endedPlayers,
           abandoned: false,
         });
-        // A game can end on the goal that ended it, and that celebration is still playing — or, more
+        // A game can end on the goal that ended it, and that celebration is still playing, or, more
         // often, still ahead of the walk.
         const goalEndsAt = goalFxEndsAtRef.current;
         goalFxEndsAtRef.current = null;
@@ -1178,10 +855,11 @@ export function Game() {
       }
     };
 
-    // The roller caught their die (38.7).
-    socket.on('dice_tapped', () => {
-      if (!isRollingRef.current || rollStartRef.current != null) return;
-      setDieTapAt(performance.now());
+    // ─── EVENT REGISTRATION ───
+    // The roller caught their die: watchers apply the roller's absolute flop count, while
+    // the roller's own echo is ignored (it already played the branch locally).
+    socket.on('dice_tapped', (e: DiceTapEvent) => {
+      applyRemoteTap(e);
     });
 
     socket.on('state_update', handleEngineEvent);
@@ -1276,8 +954,9 @@ export function Game() {
         engineErrorTimerRef.current = setTimeout(() => setEngineError(null), 6000);
       }
       // A refused roll must not leave the die spinning: the turn did not start, so
-      // there is nothing left to land.
-      resetRoll();
+      // there is nothing left to land. Only THIS device's roll is ours to cancel: a
+      // remote landing still owes the reducer its `dice_rolled` frame.
+      if (rollStartRef.current != null) resetRoll();
       pendingMoveRef.current = false;
     });
 
@@ -1290,6 +969,7 @@ export function Game() {
     };
     socket.io.on('reconnect_failed', onReconnectFailed);
 
+    // ─── TEARDOWN ───
     return () => {
       window.removeEventListener('focus', revive);
       document.removeEventListener('visibilitychange', reviveOnVisible);
@@ -1315,17 +995,16 @@ export function Game() {
       animTimerRef.current = null;
       if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
       captureFxTimerRef.current = null;
+      if (moveSettleTimerRef.current) clearTimeout(moveSettleTimerRef.current);
+      moveSettleTimerRef.current = null;
+      if (moveFxWatchdogRef.current) clearTimeout(moveFxWatchdogRef.current);
+      moveFxWatchdogRef.current = null;
       if (goalFxTimerRef.current) clearTimeout(goalFxTimerRef.current);
       goalFxTimerRef.current = null;
       goalFxEndsAtRef.current = null;
       if (engineErrorTimerRef.current) clearTimeout(engineErrorTimerRef.current);
       engineErrorTimerRef.current = null;
-      if (turnSwapNoticeTimerRef.current) clearTimeout(turnSwapNoticeTimerRef.current);
-      turnSwapNoticeTimerRef.current = null;
-      if (rollLandTimerRef.current) clearTimeout(rollLandTimerRef.current);
-      rollLandTimerRef.current = null;
-      if (rollAnswerGuardRef.current) clearTimeout(rollAnswerGuardRef.current);
-      rollAnswerGuardRef.current = null;
+      clearRollTimers();
       setAnimatingPiece(null);
       setCaptureFx(null);
       setCardCaptureFx(null);
@@ -1353,25 +1032,6 @@ export function Game() {
     );
   }, [view.currentTurn, view.status, activeMatch, localNames, user]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
-        return;
-      if (viewRef.current.status !== 'active') return;
-      // Prevent the page scroll and the browser's synthesized Space click on every
-      // handled press, even when `tapDie`'s own gate refuses it.
-      e.preventDefault();
-      if (e.repeat) return;
-      // Through the ref: the listener is bound once for the page, so it would hold a
-      // stale `canRoll` if it called `tapDie` directly.
-      tapDieRef.current();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   // ESC opens the abort confirmation, the shortcut the button advertises. A dialog
   // already on screen owns the key, so one press dismisses that layer instead of
   // stacking the abort card over it; a finished game has nothing left to abort.
@@ -1389,173 +1049,6 @@ export function Game() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeMatch, isAbortModalOpen, isGameEnded]);
 
-  // Clear the timers of the roll in flight. The landing and the "the server never
-  // answered" guard never need to run together, so one helper covers both.
-  const clearRollTimers = () => {
-    if (rollLandTimerRef.current != null) clearTimeout(rollLandTimerRef.current);
-    if (rollAnswerGuardRef.current != null) clearTimeout(rollAnswerGuardRef.current);
-    rollLandTimerRef.current = null;
-    rollAnswerGuardRef.current = null;
-  };
-
-  // Put the die back at rest and forget the roll. The landing, a refusal and a
-  // dropped socket all end here, so no path leaves a die spinning forever.
-  const resetRoll = () => {
-    clearRollTimers();
-    rollStartRef.current = null;
-    rollBrakeAtRef.current = null;
-    rollLandAtRef.current = null;
-    rollLandFnRef.current = null;
-    rollValueRef.current = null;
-    rollSpinMsRef.current = DICE_SPIN_MAX_MS;
-    isRollingRef.current = false;
-    setIsRolling(false);
-    setDieTapAt(null);
-    // The die now rests on the face the reducer is being handed in the same batch, so the
-    // landing swaps two equal values and nothing moves.
-    setRollFace(null);
-  };
-
-  // Start a roll this device owns. The clock starts at the tap, not at the server's
-  // answer, so the acts and the tap window are the same length whatever the round trip is.
-  const beginRoll = () => {
-    if (
-      !canRoll ||
-      isRolling ||
-      isRollingRef.current ||
-      isMovingPieceRef.current ||
-      pendingMoveRef.current ||
-      performance.now() < flashCardGuardUntilRef.current
-    )
-      return;
-    // A landing still pending is a `dice_rolled` this page has not dispatched yet — the
-    // timer is all that is left of it — so it is flushed before the timers below clear it,
-    // or the face and the moves it lit would be dropped on the floor (38.F).
-    const pendingLand = rollLandFnRef.current;
-    clearRollTimers();
-    pendingLand?.();
-    const start = performance.now();
-    rollStartRef.current = start;
-    rollBrakeAtRef.current = null;
-    rollLandAtRef.current = null;
-    rollLandFnRef.current = null;
-    rollValueRef.current = null;
-    // The spin is drawn ONCE, here, so the die's acts, the tap window and this roll's own
-    // ceiling are one number (38.E).
-    rollSpinMsRef.current =
-      DICE_SPIN_MIN_MS + Math.round(Math.random() * (DICE_SPIN_MAX_MS - DICE_SPIN_MIN_MS));
-    isRollingRef.current = true;
-    setIsRolling(true);
-    setDieTapAt(null);
-    retroAudio.playUiBeep(980, 0.08, 'sawtooth');
-    socketRef.current?.emit('roll_dice');
-    // No answer: give the die back rather than leave it spinning forever. The guard is
-    // this roll's own length plus the arming slack, never a flat number that would cut the
-    // acute act of a caught roll (38.G).
-    rollAnswerGuardRef.current = setTimeout(
-      () => {
-        rollAnswerGuardRef.current = null;
-        if (isRollingRef.current) resetRoll();
-      },
-      diceRollMs(rollSpinMsRef.current) + DICE_BRAKE_ARM_MS,
-    );
-  };
-
-  // Schedule the landing. `rollLandAtRef` is what the move animation reads, so a
-  // braked roll does not make the piece wait for time the roll no longer has.
-  const scheduleLand = (landAt: number) => {
-    if (rollLandTimerRef.current != null) clearTimeout(rollLandTimerRef.current);
-    rollLandAtRef.current = landAt;
-    rollLandTimerRef.current = setTimeout(
-      () => {
-        rollLandTimerRef.current = null;
-        const land = rollLandFnRef.current;
-        rollLandFnRef.current = null;
-        land?.();
-      },
-      Math.max(0, landAt - performance.now()),
-    );
-  };
-
-  // The die's one handler, three states: at rest it starts a roll, a spinning roll THIS device
-  // started catches the die once the acts are armed, anything else is ignored (another seat's roll,
-  // a tap inside the arming window, a roll already caught).
-  const tapDie = () => {
-    if (!isRollingRef.current) {
-      beginRoll();
-      return;
-    }
-    const start = rollStartRef.current;
-    if (start == null || rollBrakeAtRef.current != null) return;
-    const now = performance.now();
-    if (now - start < DICE_BRAKE_ARM_MS) return;
-    if (now >= diceTapClosesAt(start, rollSpinMsRef.current)) return;
-    rollBrakeAtRef.current = now;
-    setDieTapAt(now);
-    // The room plays the same branch. Cosmetic, so the frame carries the seat and nothing
-    // else: it can never move a face or a landing, and a client that receives it after its
-    // own flop has begun simply does not see the branch (38.7).
-    socketRef.current?.emit('dice_tapped');
-    // The answer is still in flight: its handler completes the schedule, since only it
-    // knows when the face arrived.
-    if (rollValueRef.current == null) return;
-    scheduleLand(diceLandAt(start, rollSpinMsRef.current, now, now));
-  };
-  // Assigned every render, so the Space listener bound once for the page always calls
-  // the newest closure (the same pattern as `viewRef`).
-  tapDieRef.current = tapDie;
-
-  const movePiece = (pieceId: string) => {
-    // The clash overlay owns the board while the QTE (or its result card, which
-    // the engine freezes input for) is up.
-    if (viewRef.current.clash) return;
-    if (isRolling || isRollingRef.current || isMovingPieceRef.current || pendingMoveRef.current)
-      return;
-    // A Wall Breaker exit is only ever sent while the player has armed it. The
-    // board hides it from the tap targets too, so this is the second gate on the
-    // same rule and a stray tap can never spend a token.
-    const mine = viewRef.current.legalMoves.filter((m) => m.pieceId === pieceId);
-    if (mine.length > 0 && mine.every((m) => m.spendsWallBreakerToken) && !breakerArmed) return;
-    pendingMoveRef.current = true;
-    retroAudio.playUiBeep(640, 0.05);
-    socketRef.current?.emit('move_piece', pieceId);
-    // Safety net: if the server never responds (dropped socket, etc.), clear the
-    // guard so the next move is not blocked.
-    setTimeout(() => {
-      pendingMoveRef.current = false;
-    }, PENDING_MOVE_GUARD_MS);
-  };
-
-  // Skip: the deliberate way out of a turn the armed exit is holding. The token
-  // stays in hand, the dice are spent and the turn passes. The engine refuses a
-  // Skip when no armed exit is on the table, so this only sends the intent.
-  const skipWallBreak = () => {
-    // Inert unless the roll can only reach a wall. The guards repeat the button's test
-    // against the freshest view, so a curious click or a stray call emits nothing and
-    // never produces a refusal.
-    const v = viewRef.current;
-    if (v.status !== 'active' || v.clash) return;
-    if (isRolling || isRollingRef.current || isMovingPieceRef.current || pendingMoveRef.current)
-      return;
-    if (v.turnPhase !== 'WAITING_FOR_MOVE') return;
-    const priced = v.legalMoves.filter((m) => m.spendsWallBreakerToken);
-    if (priced.length === 0 || priced.length !== v.legalMoves.length) return;
-    retroAudio.playUiBeep(520, 0.06);
-    socketRef.current?.emit('skip_wall_breaker');
-  };
-
-  const markReady = () => {
-    retroAudio.playUiBeep(1100, 0.1);
-    socketRef.current?.emit('player_ready');
-  };
-
-  // One press of this player's clash key. The overlay matches the key; the server
-  // proves ownership and applies the press cap, which discards a decoy pad press.
-  const clashInput = (key: string, count = 1) => socketRef.current?.emit('clash_input', key, count);
-  // Ends the cosmetic card. resultCardOpen keeps canRoll false until the engine's
-  // resultCardUntil, so the freeze follows the engine clock, not this timer.
-  const clearClash = () => dispatch({ type: 'clash_clear' });
-
   // The result card appeared: tell the engine when it will be done. The forecast is in this client's
   // clock and is sent once per card, so a chain reports each round. It gates nothing locally; the
   // engine's release frame is the authority.
@@ -1570,165 +1063,12 @@ export function Game() {
     socketRef.current?.emit('clash_card_hold', cardId, clashCardLength + CARD_HOLD_MARGIN_MS);
   }, [view.clashResult, clashCardLength]);
 
-  // The clash card owns the capture burst. While it is up the card wears a dim copy (rendered with
-  // it, below), and the moment the card goes the board gets the real one: CAPTURE_FX_AFTER_CARD_MS
-  // later, so the two never share a frame.
-  useEffect(() => {
-    if (view.clash) return;
-    const pending = pendingCardBurstRef.current;
-    if (!pending) return;
-    pendingCardBurstRef.current = null;
-    setCardCaptureFx(null);
-    const timer = setTimeout(() => {
-      setCaptureFx(pending);
-      if (captureFxTimerRef.current) clearTimeout(captureFxTimerRef.current);
-      captureFxTimerRef.current = setTimeout(() => setCaptureFx(null), CAPTURE_FX_MS);
-    }, CAPTURE_FX_AFTER_CARD_MS);
-    return () => clearTimeout(timer);
-  }, [view.clash]);
-
-  // The room rules travel as ONE object both ways, so a fifth rule is a field
-  // rather than a fifth positional boolean. The engine enforces host-only
-  // (MODIFIERS_HOST_ONLY) and echoes back what it actually persisted.
-  const updateModifiers = (rules: RoomRules) => socketRef.current?.emit('update_modifiers', rules);
-
-  // One line out to the room's channel (M3). The ack is the engine's own: `ok`, or a
-  // code the card localizes. A socket that never answers (a dead connection) is
-  // reported as unavailable rather than leaving the composer waiting forever.
-  const sendChatLine = useCallback(
-    (text: string, ack: (reply: { ok: true } | { ok: false; error: string }) => void) => {
-      const socket = socketRef.current;
-      if (!socket?.connected) {
-        ack({ ok: false, error: 'CHAT_UNAVAILABLE' });
-        return;
-      }
-      let answered = false;
-      const guard = setTimeout(() => {
-        if (answered) return;
-        answered = true;
-        ack({ ok: false, error: 'CHAT_UNAVAILABLE' });
-      }, CHAT_ACK_TIMEOUT_MS);
-      socket.emit('chat:send', text, (reply?: { ok: true } | { ok: false; error: string }) => {
-        if (answered) return;
-        answered = true;
-        clearTimeout(guard);
-        ack(reply ?? { ok: false, error: 'CHAT_UNAVAILABLE' });
-      });
-    },
-    [],
-  );
-
-  // The key-shift row's own count. Re-enabling the mutator restores this instead of
-  // resetting to 1, while the room's canonical value stays `view.clashKeyShift` (the
-  // engine forces 0 when clash is off, so the view cannot remember the count for us).
-  const [clashShiftCount, setClashShiftCount] = useState<1 | 2>(1);
   useEffect(() => {
     if (view.clashKeyShift === 1 || view.clashKeyShift === 2)
       setClashShiftCount(view.clashKeyShift);
   }, [view.clashKeyShift]);
 
-  // A rule toggle replaces the whole object, so the field it moved is the only one
-  // that changes and the rest are echoed from the view rather than guessed.
-  const emitRule = (patch: Partial<RoomRules>) =>
-    updateModifiers({
-      clashEnabled: view.clashMode,
-      noSafeZones: view.noSafeZones,
-      freeExit: view.freeExit,
-      // The attack-animations flag rides every payload like the other rules.
-      captureFx: view.captureFx,
-      // The mutator's count rides every payload; the engine forces it to 0 while
-      // clash mode is off.
-      clashKeyShift: view.clashKeyShift,
-      ...patch,
-    });
-
-  // The key-shift row goes through the same door, so every rule row sends one
-  // complete object.
-  const emitKeyShift = (next: 0 | 1 | 2) => emitRule({ clashKeyShift: next });
-
-  const endGame = () => {
-    retroAudio.playExplosionSound();
-    // Two ways to end a room, and the room decides which (rows 2-4 of the leave/abort matrix): the
-    // host closing a waiting room calls the host-only route, which tears the room down for everybody,
-    // and everyone else leaves their own seat through the engine.
-    const current = activeMatchRef.current;
-    const isHostClosingWaitingRoom =
-      viewRef.current.status === 'waiting' &&
-      !!current?.gameId &&
-      !!user?.id &&
-      viewRef.current.hostId === user.id;
-    if (isHostClosingWaitingRoom) {
-      // Nobody is left to read a result card: the room is gone, so the page follows it
-      // out the way the Return-to-lobby control does.
-      void postApi(`/api/game/${current.gameId}/abort`, {})
-        .catch(() => undefined)
-        .then(() => {
-          setLastResult(null);
-          setShowResultsModal(false);
-          setActiveMatch(null);
-          navigate('/gamelobby');
-        });
-      return;
-    }
-    socketRef.current?.emit('end_game');
-
-    let players: ResultPlayer[] = toResultPlayers(viewRef.current.players);
-
-    if (players.length === 0 && Array.isArray(seats) && seats.length > 0) {
-      players = seatsAsResultPlayers(seats, user?.username ?? 'You');
-    }
-
-    if (
-      activeMatch?.mode === 'pvp' &&
-      activeMatch.playerCount &&
-      players.length > activeMatch.playerCount
-    ) {
-      players = players.slice(0, activeMatch.playerCount);
-    }
-
-    setLastResult({
-      // No champion: a room that did not finish has none, and naming the seat that
-      // held the turn crowned the player who had left.
-      winner: viewRef.current.winner ?? null,
-      resultDetail: 'abandoned',
-      mode: activeMatch?.mode ?? 'pvp',
-      playerCount: activeMatch?.playerCount ?? players.length,
-      players,
-      abandoned: true,
-    });
-    setShowResultsModal(true);
-  };
-
-  // Guest "Play again": a fresh mint with the same seats and rules. The Game
-  // component is keyed on gameId in App, so the new room remounts this page
-  // cleanly instead of inheriting the finished board's local state.
-  const playAgain = async () => {
-    if (!guestSetup) {
-      navigate('/guest');
-      return;
-    }
-    setPlayAgainError(null);
-    try {
-      const res = await postApi<{
-        gameId: string;
-        token: string;
-        engineUrl: string;
-        color: PlayerColor;
-        mode: 'pvp' | 'pve' | 'hotseat';
-        playerCount: number;
-        isGuest?: boolean;
-      }>('/api/match/guest', guestSetup);
-      setLastResult(null);
-      setShowResultsModal(false);
-      setActiveMatch({ ...res, isGuest: true });
-      navigate(`/game?gameId=${res.gameId}`);
-    } catch (error) {
-      // GUEST_LIMITED / GUEST_CAPACITY arrive localized. The card stays open so
-      // the message is read, not flashed away by a navigation.
-      setPlayAgainError(error instanceof Error ? error.message : t('lobby.createFailed'));
-    }
-  };
-
+  // ─── NO-MATCH GUARD ───
   // If no match credentials exist, redirect back to lobby
   if (!activeMatch) {
     return (
@@ -1793,6 +1133,148 @@ export function Game() {
     );
   }
 
+  // ─── ACTIONS ───
+  const movePiece = (pieceId: string) => {
+    // The clash overlay owns the board while the QTE (or its result card, which
+    // the engine freezes input for) is up.
+    if (viewRef.current.clash) return;
+    if (isRolling || isRollingRef.current || isMovingPieceRef.current || pendingMoveRef.current)
+      return;
+    // A Wall Breaker exit is only ever sent while the player has armed it. The
+    // board hides it from the tap targets too, so this is the second gate on the
+    // same rule and a stray tap can never spend a token.
+    const mine = viewRef.current.legalMoves.filter((m) => m.pieceId === pieceId);
+    if (mine.length > 0 && mine.every((m) => m.spendsWallBreakerToken) && !breakerArmed) return;
+    pendingMoveRef.current = true;
+    retroAudio.playUiBeep(640, 0.05);
+    socketRef.current?.emit('move_piece', pieceId);
+    // Safety net: if the server never responds (dropped socket, etc.), clear the
+    // guard so the next move is not blocked.
+    setTimeout(() => {
+      pendingMoveRef.current = false;
+    }, PENDING_MOVE_GUARD_MS);
+  };
+
+  const markReady = () => {
+    retroAudio.playUiBeep(1100, 0.1);
+    socketRef.current?.emit('player_ready');
+  };
+
+  // One press of this player's clash key. The overlay matches the key; the server
+  // proves ownership and applies the press cap, which discards a decoy pad press.
+  const clashInput = (key: string, count = 1) => socketRef.current?.emit('clash_input', key, count);
+  // Ends the cosmetic card. resultCardOpen keeps canRoll false until the engine's
+  // resultCardUntil, so the freeze follows the engine clock, not this timer.
+  const clearClash = () => dispatch({ type: 'clash_clear' });
+
+  // The room rules travel as ONE object both ways, so a fifth rule is a field
+  // rather than a fifth positional boolean. The engine enforces host-only
+  // (MODIFIERS_HOST_ONLY) and echoes back what it actually persisted.
+  const updateModifiers = (rules: RoomRules) => socketRef.current?.emit('update_modifiers', rules);
+
+  // A rule toggle replaces the whole object, so the field it moved is the only one
+  // that changes and the rest are echoed from the view rather than guessed.
+  const emitRule = (patch: Partial<RoomRules>) =>
+    updateModifiers({
+      clashEnabled: view.clashMode,
+      noSafeZones: view.noSafeZones,
+      freeExit: view.freeExit,
+      // The attack-animations flag rides every payload like the other rules.
+      captureFx: view.captureFx,
+      // The mutator's count rides every payload; the engine forces it to 0 while
+      // clash mode is off.
+      clashKeyShift: view.clashKeyShift,
+      ...patch,
+    });
+
+  // The key-shift row goes through the same door, so every rule row sends one
+  // complete object.
+  const emitKeyShift = (next: 0 | 1 | 2) => emitRule({ clashKeyShift: next });
+
+  const endGame = () => {
+    retroAudio.playExplosionSound();
+    // Two ways to end a room, and the room decides which (rows 2-4 of the leave/abort matrix): the
+    // host closing a waiting room calls the host-only route, which tears the room down for everybody,
+    // and everyone else leaves their own seat through the engine.
+    const current = activeMatchRef.current;
+    const isHostClosingWaitingRoom =
+      viewRef.current.status === 'waiting' &&
+      !!current?.gameId &&
+      !!user?.id &&
+      viewRef.current.hostId === user.id;
+    if (isHostClosingWaitingRoom) {
+      // Nobody is left to read a result card: the room is gone, so the page follows it
+      // out the way the Return-to-lobby control does.
+      void postApi(`/api/game/${current.gameId}/abort`, {})
+        .catch(() => undefined)
+        .then(() => {
+          setLastResult(null);
+          setShowResultsModal(false);
+          setActiveMatch(null);
+          navigate('/gamelobby');
+        });
+      return;
+    }
+    socketRef.current?.emit('end_game');
+
+    let players: ResultPlayer[] = toResultPlayers(viewRef.current.players);
+
+    if (players.length === 0 && Array.isArray(seats) && seats.length > 0) {
+      players = seatsAsResultPlayers(seats, user?.username ?? 'You');
+    }
+
+    if (
+      activeMatch.mode === 'pvp' &&
+      activeMatch.playerCount &&
+      players.length > activeMatch.playerCount
+    ) {
+      players = players.slice(0, activeMatch.playerCount);
+    }
+
+    setLastResult({
+      // No champion: a room that did not finish has none, and naming the seat that
+      // held the turn crowned the player who had left.
+      winner: viewRef.current.winner ?? null,
+      resultDetail: 'abandoned',
+      mode: activeMatch.mode,
+      playerCount: activeMatch.playerCount,
+      players,
+      abandoned: true,
+    });
+    setShowResultsModal(true);
+  };
+
+  // Guest "Play again": a fresh mint with the same seats and rules. The Game
+  // component is keyed on gameId in App, so the new room remounts this page
+  // cleanly instead of inheriting the finished board's local state.
+  const playAgain = async () => {
+    if (!guestSetup) {
+      navigate('/guest');
+      return;
+    }
+    setPlayAgainError(null);
+    try {
+      const res = await postApi<{
+        gameId: string;
+        token: string;
+        engineUrl: string;
+        color: PlayerColor;
+        mode: 'pvp' | 'pve' | 'hotseat';
+        playerCount: number;
+        isGuest?: boolean;
+      }>('/api/match/guest', guestSetup);
+      setLastResult(null);
+      setShowResultsModal(false);
+      setActiveMatch({ ...res, isGuest: true });
+      navigate(`/game?gameId=${res.gameId}`);
+    } catch (error) {
+      // GUEST_LIMITED / GUEST_CAPACITY arrive localized. The card stays open so
+      // the message is read, not flashed away by a navigation.
+      setPlayAgainError(error instanceof Error ? error.message : t('lobby.createFailed'));
+    }
+  };
+
+  // ─── DERIVED RENDER STATE ───
   const isHotseat = activeMatch.mode === 'hotseat';
   // Waiting-for-reconnect banner: either the engine set `paused` (a PvP player
   // dropped during their own turn), or the turn is parked on a disconnected seat
@@ -1829,7 +1311,11 @@ export function Game() {
     view.legalMoves.length === 0 &&
     !animatingPiece &&
     !isMovingPiece &&
-    !captureFx;
+    !captureFx &&
+    // A die already in the air (this device's or another seat's) is not a roll
+    // opportunity. The ROLL button's own `isOwnRoll` only covers a local die.
+    !isRolling;
+  canRollRef.current = canRoll;
   // The roll THIS device started, as against one it is only watching. `isRolling` drives the die for
   // both, but the ROLL button and the status line belong to the local roll: a remote die must not
   // hold this page's button down (38. F).
@@ -1870,11 +1356,9 @@ export function Game() {
     (isPausedForReconnect && pausedOwnerName
       ? t('game.pausedForReconnectDetail', { name: pausedOwnerName })
       : null);
-  // The tablet has no corner band to speak in, and a notice in flow would make the
-  // measured header taller and shrink the board for its dwell. Anchor it over the
-  // turn pill instead: the pill still holds the header's height, the notice covers
-  // it, and the board's 480 px floor never moves. Desktop uses the band; the
-  // stacked layout keeps the notice in flow below the pill.
+  // The tablet has no corner band, and a notice in flow would make the measured
+  // header taller. Anchor it over the pill instead, so the header keeps its height
+  // and the board's 480 px floor never moves; the stacked layout keeps it in flow.
   const marqueeOverlaysPill = fittedLayout && !cornerBanner;
   // The notice's one box, placed differently in the two layouts (20.5).
   const statusMarqueeBox =
@@ -1965,6 +1449,41 @@ export function Game() {
     }
   };
 
+  // ─── MODALS AND RENDER ───
+  const gameModals = {
+    t,
+    activeMatch,
+    navigate,
+    isAbortModalOpen,
+    setIsAbortModalOpen,
+    endGame,
+    setLastResult,
+    setShowResultsModal,
+    setActiveMatch,
+    nameTarget,
+    setNameTarget,
+    friends,
+    requests,
+    friendsLoading,
+    refreshFriends,
+    setChatStatus,
+    isControlsModalOpen,
+    setIsControlsModalOpen,
+    soundMuted,
+    toggleSound,
+    isSystemModalOpen,
+    setIsSystemModalOpen,
+    view,
+    clashInput,
+    clearClash,
+    cardCaptureFx,
+    showResultsModal,
+    lastResult,
+    isGuest,
+    playAgainError,
+    playAgain,
+  };
+
   return (
     <>
       {/* CRT Monitor Overlay FX Container */}
@@ -1995,287 +1514,30 @@ export function Game() {
             } as CSSProperties
           }
         >
-          {/* Hero Telemetry & Badge Bar. One flex row since 20.5: the title centred on the
-              page with the room's own clock and code in its right corner, the turn pill
-              under the title, and the marquee *between* those two when it has something to
-              say, so a notice costs the card no height. The header's own padding is the
-              frame anchor — 5px over the title, 5px under the pill — and every gap inside
-              is relative to those two, so nothing grows into the border. The row also
-              carries a floor that scales with the viewport height, and spends what the floor
-              leaves over *between* the anchors rather than under them. */}
-          <header
-            ref={headerRef}
-            className={HERO_SECTION}
-            style={{
-              // A flex column so the notice can follow the row in the stacked layout, and
-              // the frame anchor for both ends of it: 5px over the title, 5px under the
-              // pill — the same 5px whether or not a turn notice is up.
-              display: 'flex',
-              flexDirection: 'column',
-              padding: '5px 0 5px',
-              // The compact fitted rhythm closes the header-to-board gap with the
-              // wrapper padding in the same pass; both numbers are in fitChrome.
-              marginBottom: compactFit ? 6 : undefined,
-              textAlign: 'center',
-            }}
-          >
-            <div
-              style={
-                cornerBanner
-                  ? {
-                      display: 'flex',
-                      // The grid row takes the floor's leftover height; the floor is the board's capped axis.
-                      // board's axis. The 10 px is the header padding, so the floor is border to border, and
-                      // placing it on the row lets slack land between the title and pill anchors.
-                      flex: '1 1 auto',
-                      minHeight: 'calc(clamp(129px, 15.4vh, 185px) - 10px)',
-                      // Two empty `1fr` flanks keep the title centred whatever the right cluster weighs, which
-                      // `justify-content: center` cannot do once one side is wider. `stretch` makes the row as
-                      // tall as the title column, so the cluster can end on the pill's lower border.
-                      alignItems: 'stretch',
-                    }
-                  : {
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 8,
-                    }
-              }
-            >
-              {cornerBanner && <div style={{ flex: '1 1 0', minWidth: 0 }} aria-hidden="true" />}
+          {/* Hero telemetry and badge bar: title, clock and code, then the turn pill,
+              with any notice between them so it costs the card no height. The header's
+              padding is the frame anchor, and the row floor spends slack between anchors. */}
+          <GameHeader
+            headerRef={headerRef}
+            compactFit={compactFit}
+            cornerBanner={cornerBanner}
+            statusMarqueeBox={statusMarqueeBox}
+            turnLabel={turnLabel}
+            turnAccent={turnAccent}
+            isMyTurn={isMyTurn}
+            marqueeOverlaysPill={marqueeOverlaysPill}
+            statusMarquee={statusMarquee}
+            roomClosesLabel={roomClosesLabel}
+            activeMatch={activeMatch}
+            copyRoomCode={copyRoomCode}
+            codeCopied={codeCopied}
+            engineError={engineError}
+            t={t}
+          />
 
-              {/* The title, the band and the pill share one column: the title hangs off the
-                  header's top padding, the pill off the bottom of this column, so the cluster
-                  between them cannot push either one into the frame, and the band between the
-                  two is where a turn notice speaks without joining the stack. */}
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <h1
-                  className={HERO_TITLE}
-                  style={{
-                    minWidth: 0,
-                    fontSize: '1.5rem',
-                    // 0, not the class's `mb-2`: gaps here are the band's own flex and the
-                    // pill's 8px, so the column is the title's line box plus the band plus
-                    // the pill, and nothing else measures into the pill's anchor.
-                    marginBottom: 0,
-                    textAlign: 'center',
-                  }}
-                >
-                  {t('game.heroTitle')}
-                </h1>
-
-                {/* The band the floor opens between the title and the pill, which is where
-                    the turn announcement speaks (20.5): an empty flex item that takes the
-                    row's slack, so the notice is placed *inside* it rather than laid out in
-                    it and the card measures the same with or without one. It is also what
-                    holds the pill down on its 5px anchor now — the slack `marginTop: 'auto'`
-                    used to take — so the announcement can never push the pill off the frame. */}
-                {cornerBanner && (
-                  <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 0 }}>
-                    {statusMarqueeBox}
-                  </div>
-                )}
-
-                {/* Live Turn Announcement Pill, in the title's own column: its lower border
-                    is the banner's baseline, and the corner cluster's code is pushed down to
-                    it rather than measured off it. The 8px is the air under the band, and the
-                    band (not this wrapper) is what drops the pill when a wrapped cluster
-                    makes the row taller than its floor; `auto` stays as the fallback for a
-                    branch that renders no band. */}
-                <div
-                  style={{
-                    marginTop: 'auto',
-                    paddingTop: 8,
-                    // The tablet notice sits over this line; hiding (not unmounting)
-                    // the pill keeps the header's measured height unchanged.
-                    visibility: marqueeOverlaysPill && statusMarquee ? 'hidden' : undefined,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '8px 20px',
-                      borderRadius: 4,
-                      background: `${turnAccent}25`,
-                      border: `1.5px solid ${turnAccent}`,
-                      boxShadow: `0 0 15px ${turnAccent}66`,
-                      animation: isMyTurn ? 'pulse 1.6s infinite' : 'none',
-                      boxSizing: 'border-box',
-                      transition:
-                        'background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease',
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        background: turnAccent,
-                        boxShadow: `0 0 8px ${turnAccent}`,
-                        transition: 'background 0.25s ease, box-shadow 0.25s ease',
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontFamily: 'var(--font-heading)',
-                        fontSize: '0.75rem',
-                        color: 'var(--text-main)',
-                        letterSpacing: '0.5px',
-                      }}
-                    >
-                      {turnLabel}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* The right flank takes the leftover width and the cluster sits at its end.
-                  The row stretches its items, so the flank is as tall as the title column
-                  and the cluster takes that full height: its last line then hangs on the
-                  pill's lower border by `marginTop: 'auto'` on the code below, rather than
-                  on a gap measured to land there. The `min(240px, 100%)` cap on the cluster
-                  is what keeps a 56-character French label out of the title: past 240px the
-                  label wraps instead of widening the cluster, and at 100% of the flank it
-                  can never overrun it. */}
-              <div
-                style={{
-                  flex: cornerBanner ? '1 1 0' : undefined,
-                  minWidth: 0,
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                }}
-              >
-                {(roomClosesLabel != null || activeMatch.inviteCode) && (
-                  <div
-                    style={{
-                      marginRight: cornerBanner ? 38 : 0,
-                      maxWidth: 'min(240px, 100%)',
-                      // (1.5rem × 1.25 − 0.62rem × 1.2) / 2: half the difference between the title's line box and the
-                      // label's, which lands the label's middle on the title's.
-                      paddingTop: cornerBanner ? 'calc((1.875rem - 0.744rem) / 2)' : 0,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {roomClosesLabel && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: 2,
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: '0.62rem',
-                            // 1.2, not `normal`: the cluster's padding is arithmetic on this label's line box, so it has to be
-                            // a known multiple of the font size. Not 1 — `fr` and `ms` wrap at the 240px cap and would run
-                            // their two lines together.
-                            lineHeight: 1.2,
-                            letterSpacing: '0.5px',
-                            color: 'var(--text-muted)',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          {t('game.roomClosesLabel')}
-                        </span>
-                        <span
-                          role="timer"
-                          aria-live="off"
-                          style={{
-                            fontSize: '1rem',
-                            fontWeight: 'bold',
-                            color: 'var(--accent-yellow)',
-                            textShadow: '0 0 10px var(--accent-yellow)',
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {roomClosesLabel}
-                        </span>
-                      </div>
-                    )}
-                    {activeMatch.inviteCode && (
-                      <button
-                        className={RETRO_BADGE}
-                        style={{
-                          // `auto`, not a fixed gap: the cluster is stretched to the height
-                          // of the title column, so the code lands on the pill's lower border
-                          // whatever the countdown's line box measures in this browser.
-                          marginTop: 'auto',
-                          cursor: 'pointer',
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--accent-cyan)',
-                          color: 'var(--accent-cyan)',
-                          fontFamily: 'var(--font-mono)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                        onClick={copyRoomCode}
-                        title={t('game.copyRoomCodeTooltip')}
-                      >
-                        {t('game.roomLabel', {
-                          code: activeMatch.inviteCode,
-                          status: codeCopied ? t('game.roomCopiedOk') : t('game.roomCopy'),
-                        })}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* The stacked layout has no band to speak in — the cluster sits between the
-                title and the pill — and anchors nothing to a frame, so the notice follows
-                the pill in flow there, centred on the card. */}
-            {!cornerBanner && statusMarqueeBox}
-
-            {/* The engine's last error, drawn over the title rather than reserving a row
-                (20.5 step 4): an error is the one line here worth seeing at once and rare
-                enough to overlay the banner for. It stays mounted so the assertive live
-                region exists before its text does, and takes no room while it is empty. */}
-            <div
-              role="alert"
-              aria-live="assertive"
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                display: 'block',
-                padding: engineError ? '4px 14px' : 0,
-                background: engineError ? 'rgb(var(--bg-primary-rgb) / 0.95)' : 'transparent',
-                borderBottom: engineError ? '1px solid var(--state-off)' : 'none',
-                color: 'var(--state-off)',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.8rem',
-                fontWeight: 'bold',
-                lineHeight: 1.4,
-                letterSpacing: '0.5px',
-                textAlign: 'center',
-                textShadow: '0 0 8px var(--state-off)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                pointerEvents: 'none',
-                boxSizing: 'border-box',
-                zIndex: 3,
-              }}
-            >
-              {engineError ?? ''}
-            </div>
-          </header>
-
-          {/* Main Tactical Grid Layout. The columns stretch to the row's height rather
-              than starting at the top (20.4): the board column is the tall one, and its
-              CONTROLS & SETTINGS row is what the left column's feed now reaches, so the
-              room ends on one line instead of two. */}
+          {/* Main tactical grid: columns stretch to the row's height (20.4), so the
+              board column sets the line and the left column's feed reaches its
+              CONTROLS & SETTINGS row instead of ending above it. */}
           <main
             className="game-tactical-grid grid grid-cols-1 gap-4 xl:grid-cols-[285px_1fr_285px] xl:gap-[var(--game-gap)] 2xl:grid-cols-[310px_1fr_310px]"
             style={
@@ -2294,632 +1556,33 @@ export function Game() {
               // hands the slack to the feed below rather than overrunning the grid (20.4).
               style={{ display: 'flex', flexDirection: 'column', gap: 16, minHeight: 0 }}
             >
-              {/* Pilot Roster Window */}
-              <section
-                className={RETRO_WINDOW}
-                id="playersWindow"
-                style={{
-                  // The token panel and display names need more room, so the box overhangs
-                  // its grid track instead of shrinking the cards. The controls box follows
-                  // the same width; rosterOverhang keeps cards equal with or without clash.
-                  width: `calc(100% + ${rosterOverhang}px)`,
-                  position: 'relative',
-                  zIndex: 2,
-                }}
-              >
-                <div className={`${WINDOW_HEADER} ${GAME_WINDOW_HEADER_EXTRA}`}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span>{t('game.pilotRosterTitle')}</span>
-                  </div>
-                </div>
-
-                <div
-                  className={WINDOW_BODY}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  {/* Header row: the roster labels on the left, and (clash mode only) the
-                      wall break tokens label on the right, aligned with the toggle panel
-                      below so the divider runs straight down through both rows. */}
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: showWallBreakerColumn
-                        ? `minmax(0, 1fr) ${WALL_BREAKER_PANEL_W}px`
-                        : 'minmax(0, 1fr)',
-                      columnGap: WALL_BREAKER_PANEL_GAP,
-                      alignItems: 'stretch',
-                      ...(showWallBreakerColumn
-                        ? {
-                            borderBottom: '1px solid rgb(var(--ink-rgb) / 0.12)',
-                            paddingBottom: 6,
-                          }
-                        : {}),
-                    }}
-                  >
-                    <div
-                      style={{
-                        minWidth: 0,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          color: 'var(--accent-cyan)',
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        {t('game.seatPilotHeader')}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.65rem',
-                          color: 'var(--text-muted)',
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        {t('game.lastRolled').toUpperCase()}
-                      </span>
-                    </div>
-                    {showWallBreakerColumn && (
-                      <div
-                        title={t('game.wallBreakerColumnTitle')}
-                        style={{
-                          boxSizing: 'border-box',
-                          paddingLeft: 10,
-                          borderLeft: '1px solid rgb(var(--ink-rgb) / 0.12)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: '0.58rem',
-                          lineHeight: 1.3,
-                          letterSpacing: '0.06em',
-                          color: 'var(--accent-yellow)',
-                        }}
-                      >
-                        {t('game.wallBreakerColumnHeader')}
-                      </div>
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: showWallBreakerColumn
-                        ? `minmax(0, 1fr) ${WALL_BREAKER_PANEL_W}px`
-                        : 'minmax(0, 1fr)',
-                      gridTemplateRows: `repeat(${Math.max(1, visibleSeats.length)}, auto)`,
-                      columnGap: WALL_BREAKER_PANEL_GAP,
-                      rowGap: 10,
-                      alignItems: 'stretch',
-                    }}
-                  >
-                    {visibleSeats.map((ck) => {
-                      const playerMeta = view.players.find((p) => p.color === ck);
-                      const occupied = Boolean(
-                        playerMeta &&
-                        (view.status !== 'waiting' ||
-                          (playerMeta.status === 'active' && playerMeta.username)),
-                      );
-                      const isActive = effectiveTurn === ck;
-
-                      // Color neon accent map
-                      const colorAccent =
-                        ck === 'red'
-                          ? '#ff007f'
-                          : ck === 'green'
-                            ? '#00ff88'
-                            : ck === 'yellow'
-                              ? '#ffe600'
-                              : '#00f0ff';
-
-                      if (view.status === 'waiting') {
-                        // `ck === view.myColor` lags the server's seat assignment for a PvP joiner,
-                        // so fall back to the account id, which recognises the seat on first paint.
-                        const isYou =
-                          ck === view.myColor || (occupied && !!playerMeta && isMySeat(playerMeta));
-                        const isReady = view.readyPlayers.includes(ck);
-
-                        return (
-                          <div
-                            key={ck}
-                            title={
-                              isYou
-                                ? t('game.yourSeat', 'Your seat')
-                                : occupied
-                                  ? t('game.occupied', 'Occupied seat')
-                                  : t('game.emptySeat', 'Empty seat')
-                            }
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 10,
-                              padding: '10px 12px',
-                              borderRadius: 4,
-                              cursor: 'default',
-                              gridColumn: 1,
-                              minWidth: 0,
-                              border: isYou
-                                ? `1.5px solid ${colorAccent}`
-                                : occupied
-                                  ? `1px solid ${colorAccent}66`
-                                  : '1px dashed rgb(var(--ink-rgb) / 0.15)',
-                              background: isYou
-                                ? `${colorAccent}26`
-                                : occupied
-                                  ? 'rgb(var(--bg-card-rgb) / 0.65)'
-                                  : 'rgb(var(--bg-panel-rgb) / 0.35)',
-                              boxShadow: isYou ? `0 0 12px ${colorAccent}55` : 'none',
-                              opacity: occupied || isYou ? 1 : 0.5,
-                              transition: 'all 0.2s ease',
-                            }}
-                          >
-                            {occupied && playerMeta?.username ? (
-                              <UserAvatar
-                                username={seatAvatarName(playerMeta)}
-                                // The engine reports the seat's immutable id and whether it has a photo, so
-                                // the client never asks for an image that is not there; `isBot` gates bot seats.
-                                userId={playerMeta.userId}
-                                isBot={playerMeta.isBot}
-                                hasAvatarPhoto={playerMeta.hasAvatarPhoto ?? false}
-                                avatarStyle={playerMeta.avatarStyle}
-                                size={34}
-                                fallbackStyle={{
-                                  width: 34,
-                                  height: 34,
-                                  flex: 'none',
-                                  borderRadius: 4,
-                                  display: 'grid',
-                                  placeItems: 'center',
-                                  fontWeight: 'bold',
-                                  fontSize: '0.75rem',
-                                  color: 'rgb(var(--bg-primary-rgb))',
-                                  background: colorAccent,
-                                  border: `1px solid ${colorAccent}`,
-                                }}
-                                style={{ borderRadius: 4, border: `1px solid ${colorAccent}` }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: 34,
-                                  height: 34,
-                                  flex: 'none',
-                                  borderRadius: 4,
-                                  display: 'grid',
-                                  placeItems: 'center',
-                                  fontWeight: 'bold',
-                                  fontSize: '0.7rem',
-                                  color: colorAccent,
-                                  background: 'transparent',
-                                  border: `1.5px dashed ${colorAccent}88`,
-                                }}
-                              >
-                                {ck.slice(0, 1).toUpperCase()}
-                              </div>
-                            )}
-
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div
-                                style={{
-                                  fontWeight: 'bold',
-                                  fontSize: '0.82rem',
-                                  color: 'var(--text-main)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  {occupied && playerMeta?.username
-                                    ? localizedBotName(t, playerMeta.displayName) ||
-                                      localizedBotName(t, playerMeta.username)
-                                    : t('game.emptySeat')}
-                                </span>
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: '0.68rem',
-                                  color: isYou ? colorAccent : 'var(--text-muted)',
-                                  fontFamily: 'var(--font-mono)',
-                                }}
-                              >
-                                {isYou
-                                  ? `// [${t('game.yourSeat', 'YOUR SEAT')}]`
-                                  : occupied
-                                    ? `// [${t('game.occupied', 'OCCUPIED')}]`
-                                    : `// [${t('game.emptySeat', 'EMPTY SEAT')}]`}
-                              </div>
-                            </div>
-
-                            {occupied ? (
-                              <span
-                                className={RETRO_BADGE}
-                                style={{
-                                  padding: '2px 6px',
-                                  fontSize: '0.62rem',
-                                  border: isReady
-                                    ? '1px solid var(--state-on)'
-                                    : '1px solid var(--state-off)',
-                                  color: isReady ? 'var(--state-on)' : 'var(--state-off)',
-                                }}
-                              >
-                                {isReady ? 'READY OK' : 'WAITING'}
-                              </span>
-                            ) : null}
-                          </div>
-                        );
-                      }
-
-                      // Active game pilot card: only render participating pilots
-                      if (!playerMeta || playerMeta.status === 'inactive') return null;
-                      const isDisconnected = playerMeta.status === 'disconnected';
-                      // An exited seat is shown as gone: it has no pieces left, but
-                      // the row stays because the results card needs it.
-                      const isOut = playerMeta.status === 'exited';
-                      // An exited seat can never hold the turn, so never advertise it
-                      // as the pilot in control.
-                      const isActiveSeat = isActive && !isOut;
-                      const isHotseat = activeMatch.mode === 'hotseat';
-                      // Hotseat's local seats have no account, so the engine leaves
-                      // their userId undefined. Only the host's seat (the colour this
-                      // device joined with) can show a photo.
-                      const isHostSeat = isHotseat && ck === activeMatch.color;
-                      const isYou = isHotseat
-                        ? ck === view.myColor
-                        : !playerMeta.isBot && isMySeat(playerMeta);
-                      const name =
-                        (localNames[ck] ?? localizedBotName(t, playerMeta.displayName)) ||
-                        localizedBotName(t, playerMeta.username) ||
-                        (playerMeta.isBot
-                          ? t('common.bot')
-                          : isYou
-                            ? t('common.you')
-                            : isHotseat
-                              ? t('game.localPlayer')
-                              : 'Pilot');
-                      // The engine stamps the face on the seat that actually rolled, so a
-                      // rejoined client shows it instead of guessing from the turn.
-                      const lastRoll = playerMeta.lastRoll;
-
-                      return (
-                        <div
-                          key={ck}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: '10px 12px',
-                            borderRadius: 4,
-                            border: isActiveSeat
-                              ? `1.5px solid ${colorAccent}`
-                              : occupied
-                                ? `1.5px solid ${colorAccent}44`
-                                : '1.5px dashed rgb(var(--ink-rgb) / 0.12)',
-                            background: isActiveSeat
-                              ? `rgba(35, 12, 70, 0.95)`
-                              : 'rgb(var(--bg-card-rgb) / 0.65)',
-                            boxShadow: isActiveSeat
-                              ? `0 0 20px ${colorAccent}aa, inset 0 0 12px ${colorAccent}44`
-                              : 'none',
-                            // Three levels of presence: in the match (full), temporarily
-                            // away (dimmed), or out of the match for good (faded out and
-                            // desaturated, so it reads as removed rather than present).
-                            opacity: isOut ? 0.3 : isDisconnected ? 0.55 : 1,
-                            filter: isOut ? 'grayscale(1)' : 'none',
-                            position: 'relative',
-                            gridColumn: 1,
-                            minWidth: 0,
-                            transition:
-                              'background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease',
-                            boxSizing: 'border-box',
-                          }}
-                        >
-                          {/* Active Turn Top-Right Badge */}
-                          {isActiveSeat && (
-                            <span
-                              style={{
-                                position: 'absolute',
-                                top: -7,
-                                right: 8,
-                                background: colorAccent,
-                                color: 'rgb(var(--bg-primary-rgb))',
-                                fontSize: '0.55rem',
-                                fontFamily: 'var(--font-mono)',
-                                fontWeight: 900,
-                                padding: '1px 6px',
-                                borderRadius: 3,
-                                letterSpacing: '0.5px',
-                                boxShadow: `0 0 10px ${colorAccent}`,
-                              }}
-                            >
-                              ▶ {t('game.inControl')} ◀
-                            </span>
-                          )}
-
-                          {/* Every seat renders an avatar. A bot has no account, so it takes
-                            the generated avatar seeded from the lobby's assistant name, and
-                            only the host's seat can show an uploaded photo. */}
-                          <UserAvatar
-                            // The host's seat uses the account identity, so the navbar
-                            // and this card share one DiceBear seed. Other local seats
-                            // seed from the name typed in the lobby.
-                            username={
-                              isHostSeat
-                                ? (user?.username ?? playerMeta.username)
-                                : seatAvatarName(playerMeta)
-                            }
-                            userId={isHostSeat ? user?.id : playerMeta.userId}
-                            isBot={playerMeta.isBot}
-                            hasAvatarPhoto={
-                              isHostSeat
-                                ? (user?.hasAvatarPhoto ?? false)
-                                : (playerMeta.hasAvatarPhoto ?? false)
-                            }
-                            avatarStyle={
-                              isHostSeat ? (user?.avatarStyle ?? null) : playerMeta.avatarStyle
-                            }
-                            size={36}
-                            fallbackStyle={{
-                              width: 36,
-                              height: 36,
-                              flex: 'none',
-                              borderRadius: 4,
-                              display: 'grid',
-                              placeItems: 'center',
-                              fontWeight: 'bold',
-                              fontSize: '0.8rem',
-                              color: 'rgb(var(--bg-primary-rgb))',
-                              background: colorAccent,
-                            }}
-                            style={{ borderRadius: 4, border: `1.5px solid ${colorAccent}` }}
-                          />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontWeight: 'bold',
-                                fontSize: '0.84rem',
-                                color: 'var(--text-main)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                              }}
-                            >
-                              {isActiveSeat && (
-                                <span
-                                  style={{
-                                    color: colorAccent,
-                                    fontWeight: 'bold',
-                                    fontSize: '0.75rem',
-                                  }}
-                                >
-                                  ▶
-                                </span>
-                              )}
-                              <span
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  // The badge below is `flex: none`, so the callsign must be able
-                                  // to shrink for its ellipsis to apply.
-                                  flex: '1 1 auto',
-                                  minWidth: 0,
-                                  color: isOut ? 'var(--text-muted)' : undefined,
-                                  textDecoration: isOut ? 'line-through' : 'none',
-                                }}
-                              >
-                                {name}
-                              </span>
-                              {/* Seat presence: away for now, or out of the match for good. */}
-                              {(isOut || isDisconnected) && (
-                                <span
-                                  className={RETRO_BADGE}
-                                  style={{
-                                    flex: 'none',
-                                    padding: '1px 5px',
-                                    fontSize: '0.55rem',
-                                    border: `1px solid ${isOut ? 'var(--state-off)' : '#ffb300'}`,
-                                    color: isOut ? 'var(--state-off)' : '#ffb300',
-                                  }}
-                                >
-                                  {isOut
-                                    ? playerMeta.departedReason === 'leave'
-                                      ? t('game.pilotAborted')
-                                      : t('game.pilotLeft')
-                                    : t('game.reconnecting')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Fixed slot for MiniDie to prevent callsign layout jitter */}
-                          <div
-                            style={{
-                              width: 36,
-                              height: 28,
-                              flex: 'none',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'flex-end',
-                            }}
-                          >
-                            {typeof lastRoll === 'number' && lastRoll > 0 && (
-                              <MiniDie value={lastRoll} />
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* Wall Breaker column: clash mode is the OPPORTUNITY to break
-                        a wall, and this column is where the player takes it. One
-                        numbered button per pilot (the token count), aligned to that
-                        pilot's card; only the seat this device owns and only while it
-                        holds the turn can be armed, and the engine owns the flag. The
-                        waiting room has no turn to arm on, so the column starts with
-                        the match (showWallBreakerColumn). */}
-                    {showWallBreakerColumn && (
-                      <div
-                        style={{
-                          gridColumn: 2,
-                          gridRow: `1 / span ${Math.max(1, visibleSeats.length)}`,
-                          display: 'grid',
-                          gridTemplateRows: 'subgrid',
-                          boxSizing: 'border-box',
-                          // A panel of its own: the left divider and the padding are what
-                          // make the toggle section read as separate from the roster, and
-                          // stretching it keeps that divider running the cards' full height.
-                          paddingLeft: 10,
-                          borderLeft: '1px solid rgb(var(--ink-rgb) / 0.12)',
-                          alignSelf: 'stretch',
-                        }}
-                      >
-                        {/* One button per visible seat, in the same order as the cards. The
-                            panel's subgrid rows are the card rows, so a wrapped name cannot
-                            drift a later button out of line. */}
-                        {visibleSeats.map((ck) => {
-                          const seat = view.players.find((p) => p.color === ck);
-                          if (!seat) return null;
-                          const tokens = seat.wallBreakerTokens ?? 0;
-                          const armed = seat.wallBreakerArmed === true;
-                          const canArm =
-                            ck === view.myColor &&
-                            ck === view.currentTurn &&
-                            tokens > 0 &&
-                            seat.status === 'active';
-                          return (
-                            <button
-                              key={ck}
-                              type="button"
-                              disabled={!canArm}
-                              aria-pressed={armed}
-                              onClick={toggleWallBreakArm}
-                              title={
-                                canArm
-                                  ? armed
-                                    ? t('game.wallBreakerArmedTitle')
-                                    : t('game.wallBreakerArmTitle')
-                                  : t('game.wallBreakerCannotArmTitle')
-                              }
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                minHeight: 44,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: 4,
-                                padding: '4px 2px',
-                                borderRadius: 4,
-                                border: `1.5px solid ${
-                                  armed
-                                    ? 'var(--accent-yellow)'
-                                    : canArm
-                                      ? SEAT_HUES[ck]
-                                      : 'rgb(var(--ink-rgb) / 0.14)'
-                                }`,
-                                background: armed
-                                  ? 'rgb(var(--accent-yellow-rgb) / 0.2)'
-                                  : 'rgb(var(--bg-card-rgb) / 0.65)',
-                                color: armed ? 'var(--accent-yellow)' : 'var(--text-main)',
-                                boxShadow: armed ? '0 0 14px var(--accent-yellow)' : 'none',
-                                fontFamily: 'var(--font-mono)',
-                                cursor: canArm ? 'pointer' : 'not-allowed',
-                                opacity: canArm || armed ? 1 : 0.45,
-                                touchAction: 'manipulation',
-                                boxSizing: 'border-box',
-                              }}
-                            >
-                              <span
-                                style={{
-                                  fontFamily: 'var(--font-mono)',
-                                  fontSize: '0.5rem',
-                                  letterSpacing: '0.08em',
-                                  whiteSpace: 'nowrap',
-                                  color: armed ? 'var(--accent-yellow)' : 'var(--text-muted)',
-                                }}
-                              >
-                                {armed
-                                  ? t('game.wallBreakerArmedCaption')
-                                  : t('game.wallBreakerToggleHint')}
-                              </span>
-                              <span
-                                style={{
-                                  display: 'flex',
-                                  gap: 3,
-                                  fontSize: '0.85rem',
-                                  lineHeight: 1,
-                                }}
-                              >
-                                {Array.from({ length: WALL_BREAKER_TOKEN_CAP }, (_, slot) => (
-                                  <span key={slot} style={{ opacity: slot < tokens ? 1 : 0.22 }}>
-                                    {WALL_BREAKER_GLYPH}
-                                  </span>
-                                ))}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* The room's channel (M3): the compact feed in this column's slot, the
-                  full card as an overlay on click. PvP only, and independent of the
-                  room's status: it opens in the waiting room and never leaves when the
-                  match starts. While the room is still WAITING, INVITE COMMS rides the
-                  card head's switch as a panel portaled beside the card (19.8), beside
-                  CLOSE: off until the switch asks for it, and gone at the start, while
-                  the card stays put. */}
-              {activeMatch.mode === 'pvp' && (
-                // The feed's right border must match the roster's: give the slot the same
-                // `rosterOverhang` as the window above. The wrapper is the column's last child, so it
-                // absorbs the stretched column's slack.
-                <div
-                  style={{
-                    width: `calc(100% + ${rosterOverhang}px)`,
-                    display: 'flex',
-                    flex: '1 1 auto',
-                    minHeight: 0,
-                  }}
-                >
-                  <ChatCard
-                    lines={chatLines}
-                    send={sendChatLine}
-                    connected={chatConnected}
-                    inert={Boolean(view.clash)}
-                    senderColor={chatNameColor}
-                    status={chatStatus}
-                    onStatus={setChatStatus}
-                    onOpenName={(id, name, anchor) => setNameTarget({ id, name, anchor })}
-                    sidePanel={
-                      view.status === 'waiting' ? (
-                        <InviteComms
-                          gameId={activeMatch.gameId}
-                          seatUserIds={view.players
-                            .map((player) => player.userId)
-                            .filter((id): id is string => typeof id === 'string' && id !== '')}
-                          playerCount={activeMatch.playerCount}
-                          friends={friends}
-                        />
-                      ) : undefined
-                    }
-                  />
-                </div>
-              )}
-
+              <PilotRoster
+                t={t}
+                view={view}
+                activeMatch={activeMatch}
+                effectiveTurn={effectiveTurn}
+                visibleSeats={visibleSeats}
+                showWallBreakerColumn={showWallBreakerColumn}
+                rosterOverhang={rosterOverhang}
+                localNames={localNames}
+                user={user}
+                isMySeat={isMySeat}
+                seatAvatarName={seatAvatarName}
+                toggleWallBreakArm={toggleWallBreakArm}
+              />
+              <GameChatPanel
+                chatLines={chatLines}
+                sendChatLine={sendChatLine}
+                chatConnected={chatConnected}
+                view={view}
+                chatNameColor={chatNameColor}
+                chatStatus={chatStatus}
+                setChatStatus={setChatStatus}
+                setNameTarget={setNameTarget}
+                activeMatch={activeMatch}
+                friends={friends}
+                rosterOverhang={rosterOverhang}
+              />
               {/* View Results Button below Pilot Roster */}
               {lastResult && (
                 <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column' }}>
@@ -2950,929 +1613,68 @@ export function Game() {
               )}
             </div>
 
-            {/* COLUMN 2: QUANTUM LUDO MATRIX / BOARD */}
-            <div
-              className="order-1 xl:order-none"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                width: '100%',
-                // Anchor the opt-in flash card (below) over the board, not the screen.
-                position: 'relative',
-                // Fitted: the board yields the roster panel's overhang and then biases right
-                // (see boardMaxWidth / boardMarginRight); the stacked layout stays centred.
-                maxWidth: boardMaxWidth,
-                justifySelf: fittedLayout ? 'end' : 'center',
-                marginRight: boardMarginRight,
-              }}
-            >
-              {/* The opt-in capture flash card (25.6, re-based in 25.17): top centre of the
-                  board column, over the board and not the screen, no scrim, pointerEvents
-                  none. Event-driven: a capture mounts it, the next move or roll unmounts it,
-                  and the wrapper fades it out so an idle board never keeps a stale cell.
-                  It plays the clash card's own scene at the clash stage's own 0.8 — same
-                  pixels per unit, same 4:3, same clock — so no clip is rescaled; only the
-                  window is smaller (the versus columns are cropped away) and the chrome is
-                  the clash card's, with 3 mm of padding instead of 44/56 px. */}
-              {flashCard && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    // 92 % of the board column, less the 3 mm padding on both sides, then
-                    // the ratio cap: 48vw is 0.8 of the clash stage's 60vw, so the two
-                    // stages cross 700 px together and are never in different regimes.
-                    width: `min(calc(92% - 2 * 3mm), 48vw, ${FLASH_CARD_STAGE_MAX_PX}px)`,
-                    aspectRatio: FLASH_CARD_ASPECT,
-                    boxSizing: 'content-box',
-                    padding: '3mm',
-                    borderRadius: 12,
-                    background: 'var(--bg-card)',
-                    border: 'var(--card-border-style)',
-                    boxShadow: 'var(--box-shadow)',
-                    overflow: 'hidden',
-                    zIndex: 30,
-                    pointerEvents: 'none',
-                    animation: `flash-card-out ${CAPTURE_CARD_FADE_MS}ms ease-in ${CAPTURE_CARD_MS - CAPTURE_CARD_FADE_MS}ms both`,
-                  }}
-                >
-                  <ResultFx
-                    key={`flash-${flashCard.id}`}
-                    kind="capture"
-                    attacker={flashCard.attacker}
-                    defender={flashCard.defender}
-                    n={1}
-                    totalRounds={1}
-                    viewBox={FLASH_CARD_VIEWBOX}
-                  />
-                </div>
-              )}
-              {/* The goal celebration (32.5): the arrival, then exactly ONE overlay. The
-                  starburst is the arrival and sits above everything — the piece has left its
-                  cell, so the burst is the only thing on the square, and with the ramp card
-                  mounted it would otherwise burn down behind it. The overlay is the room's
-                  effects rule and never both: the ramp card on the flash card's own chrome, or
-                  the confetti. Both are pinned to the cell the piece left (viewport
-                  coordinates, measured when the walk landed) and neither takes a click. */}
-              {goalFx && (
-                <>
-                  {createPortal(
-                    <div
-                      style={{
-                        position: 'fixed',
-                        left: goalFx.x,
-                        top: goalFx.y,
-                        width: 0,
-                        height: 0,
-                        zIndex: 40,
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      <GoalBurst key={`goal-burst-${goalFx.id}`} color={SEAT_HUES[goalFx.color]} />
-                    </div>,
-                    document.body,
-                  )}
-                  {view.captureFx ? (
-                    <div
-                      key={`goal-card-${goalFx.id}`}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        // The flash card's own window and chrome, so the two cards are one
-                        // family: 92 % of the board column less its 3 mm padding, the ratio
-                        // cap, and the same border and shadow.
-                        width: `min(calc(92% - 2 * 3mm), 48vw, ${GOAL_CARD_MAX_PX}px)`,
-                        aspectRatio: GOAL_CARD_ASPECT,
-                        boxSizing: 'content-box',
-                        padding: '3mm',
-                        borderRadius: 12,
-                        background: 'var(--bg-card)',
-                        border: 'var(--card-border-style)',
-                        boxShadow: 'var(--box-shadow)',
-                        overflow: 'hidden',
-                        zIndex: 30,
-                        pointerEvents: 'none',
-                        animation: `goal-card-out ${GOAL_CARD_FADE_MS}ms ease-in ${GOAL_CARD_MS}ms both`,
-                      }}
-                    >
-                      <GoalCard color={goalFx.color} count={goalFx.count} />
-                    </div>
-                  ) : (
-                    createPortal(
-                      <div
-                        style={{
-                          position: 'fixed',
-                          left: goalFx.x,
-                          top: goalFx.y,
-                          width: 0,
-                          height: 0,
-                          zIndex: 35,
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <GoalConfetti
-                          key={`goal-confetti-${goalFx.id}`}
-                          color={SEAT_HUES[goalFx.color]}
-                        />
-                      </div>,
-                      document.body,
-                    )
-                  )}
-                </>
-              )}
-              {(() => {
-                const currentTurnPlayer = view.players.find((p) => p.color === view.currentTurn);
-                const isBotTurn = currentTurnPlayer?.isBot ?? false;
-                const activeLegalMoves = isRolling || isBotTurn ? [] : view.legalMoves;
-
-                return (
-                  <div style={{ width: '100%' }} id="gameBoardWrap">
-                    <Board
-                      pieces={view.pieces}
-                      players={view.players}
-                      legalMoves={activeLegalMoves}
-                      onPieceClick={isRolling || isBotTurn ? () => {} : movePiece}
-                      animating={animatingPiece}
-                      fx={captureFx}
-                      noSafeZones={view.noSafeZones}
-                      breakerArmed={breakerArmed}
-                    />
-                  </div>
-                );
-              })()}
-
-              {/* Under the board, in every mode and also mid-game. The controls
-                  popover and the rules deck used to share one column box; they
-                  are two controls now, so neither label covers both. This column
-                  is `order-1` when the layout stacks, so one placement serves the
-                  desktop second column and the tablet/phone stack alike. */}
-              <div
-                ref={controlsRef}
-                id="gameControlsRow"
-                style={{
-                  display: 'flex',
-                  gap: 10,
-                  width: '100%',
-                  marginTop: compactFit ? 6 : 10,
-                }}
-              >
-                <CyberButton
-                  label={t('gameExtra.controlsSettings')}
-                  variant="cyan"
-                  onClick={() => {
-                    retroAudio.playUiBeep(600, 0.05);
-                    setIsControlsModalOpen(true);
-                  }}
-                  style={{
-                    flex: 1,
-                    justifyContent: 'center',
-                    textAlign: 'center',
-                    ...(compactFit ? { paddingTop: 8, paddingBottom: 8 } : {}),
-                  }}
-                />
-                <CyberButton
-                  label={t('gameExtra.gameRulesBtn')}
-                  variant="pink"
-                  onClick={() => {
-                    retroAudio.playUiBeep(600, 0.05);
-                    setIsSystemModalOpen(true);
-                  }}
-                  style={{
-                    flex: 1,
-                    justifyContent: 'center',
-                    textAlign: 'center',
-                    ...(compactFit ? { paddingTop: 8, paddingBottom: 8 } : {}),
-                  }}
-                />
-              </div>
-
-              {/* In-game actions: one full-width stack, last in the board column.
-                  RETURN stays the raw square button; ABORT and SKIP stay clipped
-                  CyberButtons. DOM and focus order is Return -> Abort -> Skip.
-                  The stack keeps the same 10 px rhythm as the controls row and the
-                  buttons inside it; no auto margin reopens the old desktop gap. */}
-              <div
-                ref={actionsRef}
-                id="gameActionStack"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: compactFit ? 4 : 10,
-                  width: '100%',
-                  marginTop: compactFit ? 6 : 10,
-                  paddingTop: 0,
-                }}
-              >
-                {/* RETURN TO LOBBY BUTTON (every ended game, a live online PvP, and a live PvE that
-                    holds an account's seat: the seat and the board stay, so the lobby's rejoin
-                    banner has a door out of the room to answer. A guest PvE has no account to list,
-                    and a live hotseat keeps ABORT MATCH as its only exit.) */}
-                {(isGameEnded ||
-                  activeMatch.mode === 'pvp' ||
-                  (activeMatch.mode === 'pve' && !isGuest)) && (
-                  <button
-                    className={RETRO_BTN}
-                    onClick={() => {
-                      retroAudio.playUiBeep(440, 0.05);
-                      setLastResult(null);
-                      setShowResultsModal(false);
-                      setActiveMatch(null);
-                      navigate(isGuest ? '/login' : '/gamelobby');
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: isGameEnded ? '14px 18px' : compactFit ? '8px 14px' : '12px 14px',
-                      fontSize: isGameEnded ? '0.88rem' : '0.78rem',
-                      fontFamily: 'var(--font-mono)',
-                      fontWeight: 'bold',
-                      letterSpacing: '1px',
-                      lineHeight: '1.4',
-                      background: isGameEnded
-                        ? 'linear-gradient(135deg, rgb(var(--accent-cyan-rgb) / 0.25), rgb(var(--accent-purple-rgb) / 0.25))'
-                        : 'rgb(var(--accent-cyan-rgb) / 0.12)',
-                      border: '1.5px solid var(--accent-cyan)',
-                      color: 'var(--text-main)',
-                      boxShadow: isGameEnded
-                        ? '0 0 16px rgb(var(--accent-cyan-rgb) / 0.4)'
-                        : 'none',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      justifyContent: 'center',
-                      boxSizing: 'border-box',
-                      transition: 'all 0.2s ease',
-                    }}
-                    title={t('game.returnToLobbyTooltip')}
-                  >
-                    &lt; {isGuest ? t('guest.backToLogin') : t('game.returnToLobbyBtn')}
-                  </button>
-                )}
-
-                {/* ABORT MISSION / END GAME BUTTON */}
-                {!isGameEnded && (
-                  <CyberButton
-                    label={
-                      // A hotseat room calls off a match, exactly as a live PvP does: it writes no row and has no second
-                      // player to inform, but what is being ended is a match, so the control wears the same word. Only a
-                      // PvE simulation has no match to abort.
-                      activeMatch.mode === 'pve'
-                        ? t('gameExtra.abortSimulationBtn')
-                        : t('game.abortMatchBtn')
-                    }
-                    shortcut="ESC"
-                    variant="danger"
-                    onClick={() => setIsAbortModalOpen(true)}
-                    style={{
-                      width: '100%',
-                      justifyContent: 'center',
-                      ...(compactFit ? { paddingTop: 8, paddingBottom: 8 } : {}),
-                    }}
-                  />
-                )}
-
-                {/* Skip: the deliberate way out of a turn a wall attack is holding (it keeps
-                    the token and passes). It sits under the abort control and is always on
-                    screen once a clash room is live, greyed out while nothing is holding
-                    the turn, so the control is discoverable before it is needed. The
-                    waiting room is excluded: there is no turn there to skip, and the
-                    control would only ever be greyed. The wrapper carries the tooltip
-                    because a disabled button fires no pointer events of its own. */}
-                {view.clashMode === true && !isGameEnded && view.status !== 'waiting' && (
-                  <span
-                    style={{ display: 'block', width: '100%' }}
-                    title={
-                      canSkipWallBreak
-                        ? t('game.skipWallBreakTitle')
-                        : t('game.skipWallBreakDisabledTitle')
-                    }
-                  >
-                    <CyberButton
-                      label={t('game.skipWallBreakBtn')}
-                      variant="yellow"
-                      disabled={!canSkipWallBreak}
-                      onClick={skipWallBreak}
-                      style={{
-                        width: '100%',
-                        justifyContent: 'center',
-                        ...(compactFit ? { paddingTop: 8, paddingBottom: 8 } : {}),
-                      }}
-                    />
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* COLUMN 3: TACTICAL LOGS */}
-            <div
-              className="order-3 xl:order-none"
-              style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
-            >
-              {view.status === 'waiting' ? (
-                // WAITING ROOM SETUP WINDOW
-                <section className={RETRO_WINDOW} id="waitingSetupWindow">
-                  <div className={`${WINDOW_HEADER} ${GAME_WINDOW_HEADER_EXTRA}`}>
-                    <span>{t('game.waitingBayTitle')}</span>
-                  </div>
-
-                  <div
-                    className={WINDOW_BODY}
-                    style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
-                  >
-                    {(() => {
-                      const activeCount = view.players.filter((p) => p.status === 'active').length;
-                      const alreadyReady = view.readyPlayers.includes(view.myColor);
-                      const soloRoom = activeCount < 2;
-                      const disabled = alreadyReady || soloRoom;
-                      return (
-                        <button
-                          className={RETRO_BTN}
-                          onClick={markReady}
-                          disabled={disabled}
-                          style={{
-                            width: '100%',
-                            padding: '12px 0',
-                            fontSize: '0.8rem',
-                            background: alreadyReady
-                              ? 'rgb(var(--state-on-rgb) / 0.2)'
-                              : 'var(--btn-bg)',
-                            borderColor: alreadyReady ? 'var(--state-on)' : 'var(--accent-pink)',
-                            color: alreadyReady ? 'var(--state-on)' : 'var(--text-main)',
-                            opacity: disabled ? 0.6 : 1,
-                            cursor: disabled ? 'default' : 'pointer',
-                          }}
-                        >
-                          {alreadyReady
-                            ? `[${t('game.readyBadge').toUpperCase()}] (${t('game.waitingForHost')})`
-                            : soloRoom
-                              ? t('game.readyNeedsOpponent')
-                              : t('game.startMatchBtn')}
-                        </button>
-                      );
-                    })()}
-
-                    <div
-                      style={{
-                        fontSize: '0.72rem',
-                        color: 'var(--accent-cyan)',
-                        textAlign: 'center',
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
-                      {t('game.readyPilots', {
-                        current: view.readyPlayers.length,
-                        total: view.players.filter((p) => p.status === 'active').length,
-                      })}
-                    </div>
-
-                    {activeMatch.mode === 'pvp' && (
-                      <div
-                        style={{
-                          borderTop: '1px solid rgb(var(--accent-cyan-rgb) / 0.25)',
-                          paddingTop: 12,
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: '0.72rem',
-                            color: 'var(--accent-cyan)',
-                            marginBottom: 8,
-                            fontFamily: 'var(--font-mono)',
-                          }}
-                        >
-                          {t('game.rulesControl')}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <RoomRuleToggle
-                            icon="⚔️"
-                            label={t('game.clashMode')}
-                            desc={t('game.clashModeDesc')}
-                            checked={view.clashMode}
-                            accent="var(--accent-pink)"
-                            onToggle={(next) => emitRule({ clashEnabled: next })}
-                          />
-                          {/* The key-shift mutator sits directly under the clash
-                              toggle it depends on, so the panel reads clash → mid-clash
-                              key shift → free exit → no safe zones → game animations:
-                              a checkbox and its 1 / 2 count. Both are disabled unless
-                              clash mode is on, because the engine forces the count to 0
-                              there. The count lives in local state so re-enabling
-                              restores it instead of resetting to 1. A native <select> is
-                              the first in the app, so it carries its own dark styling. */}
-                          <label
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              fontSize: '0.78rem',
-                              fontFamily: 'var(--font-mono)',
-                              color: 'var(--text-main)',
-                              cursor: view.clashMode ? 'pointer' : 'not-allowed',
-                              opacity: view.clashMode ? 1 : 0.55,
-                              border: '1px solid var(--border-color)',
-                              borderRadius: 4,
-                              padding: '7px 10px',
-                              background: 'rgb(var(--shade-rgb) / 0.4)',
-                            }}
-                          >
-                            <span
-                              style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}
-                            >
-                              <span>🔀 {t('game.clashKeyShift')}</span>
-                              <span style={{ fontSize: '0.62rem', color: 'var(--text-muted)' }}>
-                                {t('game.clashKeyShiftDesc')}
-                              </span>
-                            </span>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <select
-                                aria-label={t('game.clashKeyShiftCount')}
-                                value={clashShiftCount}
-                                disabled={!view.clashMode}
-                                onChange={(e) => {
-                                  const next = e.target.value === '2' ? 2 : 1;
-                                  setClashShiftCount(next);
-                                  retroAudio.playUiBeep(520, 0.05);
-                                  // A count only means something with the mutator on.
-                                  emitKeyShift(view.clashKeyShift > 0 ? next : 0);
-                                }}
-                                className={INLINE_CHIP}
-                              >
-                                <option value={1}>1</option>
-                                <option value={2}>2</option>
-                              </select>
-                              <input
-                                type="checkbox"
-                                checked={view.clashKeyShift > 0}
-                                disabled={!view.clashMode}
-                                onChange={(e) => {
-                                  retroAudio.playUiBeep(e.target.checked ? 520 : 320, 0.05);
-                                  emitKeyShift(e.target.checked ? clashShiftCount : 0);
-                                }}
-                                style={{
-                                  accentColor: 'var(--accent-pink)',
-                                  width: 15,
-                                  height: 15,
-                                  cursor: view.clashMode ? 'pointer' : 'not-allowed',
-                                }}
-                              />
-                            </span>
-                          </label>
-                          <RoomRuleToggle
-                            icon="🚪"
-                            label={t('game.freeExit')}
-                            desc={t('game.freeExitDesc')}
-                            checked={view.freeExit}
-                            accent="var(--accent-yellow)"
-                            onToggle={(next) => emitRule({ freeExit: next })}
-                          />
-                          <RoomRuleToggle
-                            icon="💀"
-                            label={t('game.noSafeZones')}
-                            desc={t('game.noSafeZonesDesc')}
-                            checked={view.noSafeZones}
-                            accent="var(--accent-cyan)"
-                            onToggle={(next) => emitRule({ noSafeZones: next })}
-                          />
-                          {/* The one purely cosmetic rule: capture FX only changes
-                              what you see when a piece is taken, never the game, so
-                              it sits after every gameplay rule instead of inside
-                              their ramp. */}
-                          <RoomRuleToggle
-                            icon="💥"
-                            label={t('game.captureFx')}
-                            desc={t('game.captureFxDesc')}
-                            checked={view.captureFx}
-                            accent="var(--state-on)"
-                            onToggle={(next) => emitRule({ captureFx: next })}
-                          />
-                        </div>
-                        <div
-                          style={{
-                            fontSize: '0.65rem',
-                            color: 'var(--text-muted)',
-                            marginTop: 6,
-                            fontFamily: 'var(--font-mono)',
-                          }}
-                        >
-                          {t('game.hostOnlyRules')}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </section>
-              ) : (
-                // IN-GAME DICE CONTROLS WINDOW
-                <section className={RETRO_WINDOW} id="diceControlWindow">
-                  <div className={`${WINDOW_HEADER} ${GAME_WINDOW_HEADER_EXTRA}`}>
-                    <span>{t('game.diceSystemTitle')}</span>
-                  </div>
-
-                  <div
-                    className={WINDOW_BODY}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: 12,
-                      padding: '16px 14px',
-                    }}
-                  >
-                    {/* Active Turn Pilot Banner */}
-                    {(() => {
-                      const activeTurnPlayer = view.players.find((p) => p.color === effectiveTurn);
-                      const isBot = activeTurnPlayer?.isBot ?? false;
-                      const activeName =
-                        localizedBotName(t, activeTurnPlayer?.displayName) ||
-                        localizedBotName(t, activeTurnPlayer?.username) ||
-                        (isBot
-                          ? `${t('common.bot')} (${localizedColor(t, effectiveTurn)})`
-                          : localizedColor(t, effectiveTurn));
-                      const turnColorHex = SEAT_HUES[effectiveTurn] || '#00f0ff';
-
-                      return (
-                        <div
-                          style={{
-                            width: '100%',
-                            padding: '8px 12px',
-                            background: isMyTurn
-                              ? 'rgb(var(--accent-pink-rgb) / 0.25)'
-                              : `${turnColorHex}18`,
-                            border: isMyTurn
-                              ? '1.5px solid var(--accent-pink)'
-                              : `1.5px solid ${turnColorHex}`,
-                            boxShadow: isMyTurn
-                              ? '0 0 16px rgb(var(--accent-pink-rgb) / 0.6)'
-                              : `0 0 8px ${turnColorHex}44`,
-                            animation: isMyTurn ? 'pulse-turn-banner 1.6s infinite' : 'none',
-                            borderRadius: 4,
-                            textAlign: 'center',
-                            fontSize: '0.78rem',
-                            fontFamily: 'var(--font-mono)',
-                            fontWeight: 'bold',
-                            color: 'var(--text-main)',
-                            letterSpacing: '0.5px',
-                          }}
-                        >
-                          {isMyTurn
-                            ? `▶ ${t('game.yourTurn').toUpperCase()} ◀`
-                            : `▶ ${t('game.botTurn', { name: activeName }).toUpperCase()} ◀`}
-                        </div>
-                      );
-                    })()}
-
-                    <div
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.72rem',
-                        color: isMyTurn ? 'var(--accent-yellow)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {isOwnRoll
-                        ? t('game.statusRolling')
-                        : canRoll
-                          ? t('game.statusRollNow')
-                          : view.turnPhase === 'WAITING_FOR_MOVE'
-                            ? t('game.statusSelectPiece')
-                            : t('game.statusRivalTurn', {
-                                name: localizedColor(t, effectiveTurn).toUpperCase(),
-                              })}
-                    </div>
-
-                    {/* The die IS the tap target. A tap while it is at rest rolls, a tap
-                        on a spinning roll this device started catches it and branches the
-                        rest of the acts, and it stays ENABLED while spinning on purpose:
-                        a disabled button cannot report the tap. The plate is the stage's,
-                        not the die's, so the tumble turns inside it instead of over the
-                        status line and the button — it is the plate that grows, never the
-                        cube, so the die still reads at its own size. */}
-                    <div
-                      style={{
-                        height: DIE_STAGE,
-                        width: '100%',
-                        display: 'grid',
-                        placeItems: 'center',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={tapDie}
-                        aria-label={isOwnRoll ? t('game.rolling') : t('game.rollDiceBtn')}
-                        style={{
-                          display: 'grid',
-                          placeItems: 'center',
-                          padding: 0,
-                          border: 'none',
-                          background: 'transparent',
-                          font: 'inherit',
-                          cursor: isRolling || canRoll ? 'pointer' : 'default',
-                        }}
-                      >
-                        <Die
-                          value={rollFace ?? view.diceValue ?? 0}
-                          rolling={isRolling}
-                          startAt={rollStartRef.current}
-                          spinMs={rollSpinMsRef.current}
-                          tappedAt={dieTapAt}
-                        />
-                      </button>
-                    </div>
-
-                    <button
-                      className={RETRO_BTN}
-                      onClick={beginRoll}
-                      disabled={!canRoll || isOwnRoll}
-                      style={{
-                        width: '100%',
-                        padding: '14px 20px',
-                        fontSize: '0.96rem',
-                        fontFamily: 'var(--font-heading)',
-                        letterSpacing: '1.5px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        textAlign: 'center',
-                        background:
-                          canRoll && !isOwnRoll ? 'var(--btn-bg)' : 'rgb(var(--bg-card-rgb) / 0.5)',
-                        borderColor:
-                          canRoll && !isOwnRoll
-                            ? 'var(--accent-pink)'
-                            : 'rgb(var(--ink-rgb) / 0.2)',
-                        boxShadow: canRoll && !isOwnRoll ? '0 0 20px var(--accent-pink)' : 'none',
-                        animation: canRoll && !isOwnRoll ? 'pulse-glow 1.5s infinite' : 'none',
-                        cursor: canRoll && !isOwnRoll ? 'pointer' : 'default',
-                        opacity: canRoll && !isOwnRoll ? 1 : 0.5,
-                        boxSizing: 'border-box',
-                      }}
-                    >
-                      {isOwnRoll ? t('game.rolling').toUpperCase() : t('game.rollDiceBtn')}
-                    </button>
-
-                    {/* Wall Breaker: the token is spent on the FIRST tap that
-                        commits it, so the control has two steps. Arm it here, then
-                        tap the prison exit on the board; Skip declines and keeps
-                        the token. Both render only while the roll actually offers
-                        such a break, which is what makes them mean something. */}
-                    {canOfferWallBreak && (
-                      <button
-                        className={RETRO_BTN}
-                        onClick={toggleWallBreakArm}
-                        title={
-                          breakerArmed
-                            ? t('game.wallBreakerActionArmedTitle')
-                            : t('game.wallBreakerActionTitle')
-                        }
-                        style={{
-                          width: '100%',
-                          padding: '10px 16px',
-                          fontSize: '0.78rem',
-                          fontFamily: 'var(--font-heading)',
-                          letterSpacing: '1px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          textAlign: 'center',
-                          background: breakerArmed
-                            ? 'rgb(var(--accent-yellow-rgb) / 0.22)'
-                            : 'var(--btn-bg)',
-                          borderColor: breakerArmed ? 'var(--accent-yellow)' : 'var(--accent-cyan)',
-                          color: breakerArmed ? 'var(--accent-yellow)' : 'var(--text-main)',
-                          boxShadow: breakerArmed ? '0 0 18px var(--accent-yellow)' : 'none',
-                          animation: breakerArmed ? 'pulse-glow 1.5s infinite' : 'none',
-                          cursor: 'pointer',
-                          boxSizing: 'border-box',
-                        }}
-                      >
-                        {breakerArmed
-                          ? `🔓 ${t('game.wallBreakerArmedBtn')}`
-                          : `🔓 ${t('game.wallBreakerBtn')}`}
-                      </button>
-                    )}
-
-                    <div
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.68rem',
-                        color: 'var(--accent-cyan)',
-                        textAlign: 'center',
-                      }}
-                    >
-                      [ {t('game.spaceToRoll')} ]
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* MISSION TELEMETRY LOG WINDOW: a live match only. The engine writes its
-                  first line on the opening roll, so in the waiting room this box could
-                  only ever read NO TELEMETRY LOGGED while taking 180px from a column
-                  whose whole content there is the room's own window. */}
-              {view.status !== 'waiting' && (
-                <section
-                  className={RETRO_WINDOW}
-                  id="moveLogWindow"
-                  style={{
-                    flex: '1 1 0',
-                    minHeight: RECON_LOG_MIN_HEIGHT,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    className={`${WINDOW_HEADER} ${GAME_WINDOW_HEADER_EXTRA}`}
-                    style={{ flex: 'none' }}
-                  >
-                    <span>{t('game.reconLogsTitle')}</span>
-                  </div>
-
-                  <div
-                    ref={moveLogContainerRef}
-                    className={WINDOW_BODY}
-                    style={{
-                      flex: 1,
-                      minHeight: 0,
-                      overflowY: 'auto',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                      padding: '10px 12px',
-                      background: 'rgba(5, 2, 15, 0.75)',
-                      boxSizing: 'border-box',
-                    }}
-                  >
-                    {moveLogs.length === 0 ? (
-                      <div
-                        style={{
-                          fontSize: '0.72rem',
-                          color: 'var(--text-muted)',
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        {t('game.noReconLogged')}
-                      </div>
-                    ) : (
-                      moveLogs.map((ml, i) => {
-                        const dotColor =
-                          ml.color === 'red'
-                            ? '#ff007f'
-                            : ml.color === 'green'
-                              ? '#00ff88'
-                              : ml.color === 'yellow'
-                                ? '#ffe600'
-                                : '#00f0ff';
-                        return (
-                          <div
-                            // Entries carry no id: the newest line is always at index 0, so
-                            // the pair (engine stamp, index) is stable enough to key on.
-                            key={`${ml.at}-${i}`}
-                            style={{
-                              display: 'flex',
-                              gap: 8,
-                              fontSize: '0.72rem',
-                              color: 'var(--text-main)',
-                              fontFamily: 'var(--font-mono)',
-                              lineHeight: 1.3,
-                            }}
-                          >
-                            <span style={{ color: dotColor, fontWeight: 'bold' }}>●</span>
-                            <span>{renderLog(ml)}</span>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </section>
-              )}
-            </div>
+            <GameBoardColumn
+              t={t}
+              view={view}
+              activeMatch={activeMatch}
+              isGuest={isGuest}
+              flashCard={flashCard}
+              goalFx={goalFx}
+              compactFit={compactFit}
+              fittedLayout={fittedLayout}
+              boardMaxWidth={boardMaxWidth}
+              boardMarginRight={boardMarginRight}
+              controlsRef={controlsRef}
+              actionsRef={actionsRef}
+              isGameEnded={isGameEnded}
+              isRolling={isRolling}
+              animatingPiece={animatingPiece}
+              captureFx={captureFx}
+              breakerArmed={breakerArmed}
+              canSkipWallBreak={canSkipWallBreak}
+              movePiece={movePiece}
+              skipWallBreak={skipWallBreak}
+              navigate={navigate}
+              setIsControlsModalOpen={setIsControlsModalOpen}
+              setIsAbortModalOpen={setIsAbortModalOpen}
+              setIsSystemModalOpen={setIsSystemModalOpen}
+              setLastResult={setLastResult}
+              setShowResultsModal={setShowResultsModal}
+              setActiveMatch={setActiveMatch}
+            />
+            <TacticalSidebar
+              t={t}
+              view={view}
+              activeMatch={activeMatch}
+              isMyTurn={isMyTurn}
+              effectiveTurn={effectiveTurn}
+              markReady={markReady}
+              emitRule={emitRule}
+              emitKeyShift={emitKeyShift}
+              clashShiftCount={clashShiftCount}
+              setClashShiftCount={setClashShiftCount}
+              isOwnRoll={isOwnRoll}
+              canRoll={canRoll}
+              tapDie={tapDie}
+              rollFace={rollFace}
+              isRolling={isRolling}
+              rollStart={rollStartRef.current ?? rollBeganAtRef.current}
+              rollPlan={rollPlan}
+              dieTapAt={dieTapAt}
+              dieTapFlops={dieTapFlops}
+              beginRoll={beginRoll}
+              canOfferWallBreak={canOfferWallBreak}
+              breakerArmed={breakerArmed}
+              toggleWallBreakArm={toggleWallBreakArm}
+              moveLogContainerRef={moveLogContainerRef}
+              moveLogs={moveLogs}
+              renderLog={renderLog}
+            />
           </main>
         </div>
       </div>
 
-      {/* Cyberpunk Glitch Confirmation Modal */}
-      <CyberModal
-        isOpen={isAbortModalOpen}
-        title={t('gameExtra.protocolTerminationTitle')}
-        versionTag={
-          activeMatch.gameId
-            ? t('gameExtra.abortVersionTag', { code: activeMatch.gameId.slice(0, 8) })
-            : 'v001.e1349837856'
-        }
-        message={
-          activeMatch.mode === 'pve' || activeMatch.mode === 'hotseat'
-            ? t('gameExtra.abortConfirmPve')
-            : t('gameExtra.abortConfirmPvp')
-        }
-        subMessage={t('gameExtra.abortSubMessage')}
-        onCancel={() => setIsAbortModalOpen(false)}
-        onProceed={() => {
-          setIsAbortModalOpen(false);
-          endGame();
-          // Hotseat: the End Game path ends the room (single-instance rooms are torn down by the post-game
-          // flow, so nothing is left to resume), and the menu is where the player came from. No result card
-          // to read and nobody else to inform.
-          if (activeMatch.mode === 'hotseat') {
-            setLastResult(null);
-            setShowResultsModal(false);
-            setActiveMatch(null);
-            navigate('/gamelobby');
-          }
-        }}
-        cancelLabel={t('gameExtra.cancelBtn')}
-        proceedLabel={t('gameExtra.confirmAbortBtn')}
-        cancelShortcut="ESC"
-        proceedShortcut="↵"
-        isDanger
-      />
-
-      {/* The name card (19.7). Pressing a pilot's name in the transcript opens the
-          same card the lobby opens, so a player met across the board can be added,
-          accepted or blocked without leaving the game. It passes no `challenge`: in a
-          room, inviting is the occupancy panel's job, and it says so by not offering
-          the button. */}
-      {nameTarget && (
-        <ChatNameCard
-          target={nameTarget}
-          friends={friends}
-          requests={requests}
-          loading={friendsLoading}
-          onClose={() => setNameTarget(null)}
-          onStatus={setChatStatus}
-          onBlocked={refreshFriends}
-        />
-      )}
-
-      {/* Keys and audio, the popover the old column box became. It holds no rule
-          switch: those stay in the waiting-room window, which is where the host
-          gate already lives, so this panel is safe for every seat. */}
-      <ControlsSettingsModal
-        isOpen={isControlsModalOpen}
-        onClose={() => setIsControlsModalOpen(false)}
-        muted={soundMuted}
-        onToggleSound={toggleSound}
-      />
-
-      {/* The rules, ten pages of them. The component is shared with the lobby
-          header (34, item 2), so both screens read the same ten pages. */}
-      <GameRulesModal isOpen={isSystemModalOpen} onClose={() => setIsSystemModalOpen(false)} />
-
-      {/* QTE Clash overlay: one component serves keyboard and touch. In hotseat a
-          single device owns both seats, so both sides' keys are live at once. The
-          card's acts answer to the room's one rule, so the overlay is told the flag
-          rather than reading it: off means a text-only card (25.7). */}
-      {view.clash && (
-        <ClashOverlay
-          clash={view.clash}
-          result={view.clashResult}
-          myColor={view.myColor}
-          players={view.players}
-          onKeyPress={clashInput}
-          onComplete={clearClash}
-          allowBothSides={activeMatch.mode === 'hotseat'}
-          animations={view.captureFx}
-        />
-      )}
-
-      {/* The clash card's dim copy of the capture burst: the same ring and sparks at the
-          cell the capture landed on, held for exactly as long as the card. It is pinned
-          above the overlay (zIndex 1000) because the card covers the middle of the board,
-          so a copy behind it would be invisible on half the loop. The board's own burst
-          fires once the card is gone (see the `view.clash` effect). */}
-      {view.clash && cardCaptureFx && (
-        <div
-          style={{
-            position: 'fixed',
-            left: cardCaptureFx.x,
-            top: cardCaptureFx.y,
-            width: 0,
-            height: 0,
-            zIndex: 1000,
-            pointerEvents: 'none',
-          }}
-        >
-          <CaptureBurst color={cardCaptureFx.color} opacity={CAPTURE_FX_CARD_OPACITY} />
-        </div>
-      )}
-
-      {/* Game Results Modal Popup */}
-      {showResultsModal && lastResult && (
-        <ResultsModal
-          result={lastResult}
-          returnLabel={isGuest ? t('guest.backToLogin') : undefined}
-          errorText={isGuest ? playAgainError : undefined}
-          onPlayAgain={isGuest ? () => void playAgain() : undefined}
-          onReturnToLobby={() => {
-            setLastResult(null);
-            setShowResultsModal(false);
-            setActiveMatch(null);
-            navigate(isGuest ? '/login' : '/gamelobby');
-          }}
-          onClose={() => setShowResultsModal(false)}
-        />
-      )}
+      <GameModals {...gameModals} />
     </>
   );
 }

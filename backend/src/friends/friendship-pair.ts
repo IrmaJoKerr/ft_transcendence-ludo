@@ -63,9 +63,9 @@ export function refusalSide(pair: RefusalPairLike, refuserId: string): RefusalSi
     : { streak: pair.user2RefusalStreak, until: pair.user2RefusalsUntil, isUser1 };
 }
 
-// The rung the next refusal lands on: the streak *after* it, and the deadline that
-// buys. A refusal while a deadline is already running still moves the streak, so the
-// window after it is longer — the ladder prices the count, not the interval.
+// The rung the next refusal lands on: the streak after it and the deadline that buys.
+// A refusal while a deadline is running still moves the streak, so the next window is
+// longer; the ladder prices the count, not the interval.
 export function nextRefusal(
   side: RefusalSide,
   now: number = Date.now(),

@@ -2783,12 +2783,12 @@ socket.emit('roll_dice');
 Relay a catch on the spinning die. The frame is cosmetic: it changes no face, landing or turn.
 
 ```js
-socket.emit('dice_tapped');
+socket.emit('dice_tapped', { rollId, elapsedMs, flops });
 ```
 
-**Response:** `dice_tapped` (`{ color }`) broadcast to the room, the sender included.
+**Response:** `dice_tapped` (`{ color, rollId, elapsedMs, flops }`) broadcast to the room, the sender included. `flops` is the roller's absolute accepted count after the fit rule; watchers apply it directly.
 
-**Errors:** none. A socket with no game or seat is ignored. The event uses its own rate bucket.
+**Errors:** none. A malformed payload or a socket with no game or seat is ignored. The event uses its own rate bucket.
 
 
 ---
@@ -3049,7 +3049,7 @@ both result routes store on the row.
 |---|---|---|---|
 | `game_joined` | `GameState` (full state) | After `join_game` | [join-manager.ts](../backend/app/ludo-engine/src/socket/join-manager.ts) |
 | `dice_rolled` | `{ value, legalMoves, bonusRoll }` | After dice rolled | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |
-| `dice_tapped` | `{ color }` | The roller caught the spinning die; the frame is cosmetic | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |
+| `dice_tapped` | `{ color, rollId, elapsedMs, flops }` | The roller caught the spinning die; the frame is cosmetic | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |
 | `piece_moved` | `MoveResult` + `currentTurn` | After piece moved. `currentTurn` names the seat that holds the turn next | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |
 | `turn_skipped` | `{ gameId, currentTurn }` | `skip_wall_breaker` declined the armed turn; the turn has already advanced in the state | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |
 | `clash_start` | `{ attacker, defender, attackerKey, defenderKey, attackerKeys, defenderKeys, attackerPads, defenderPads, switchAt, keyShift, serverNow, target, duration, phase, startAt, announceDeadline, countdownDeadline, pressDeadline, attackerPresses, defenderPresses, round?, totalRounds?, defenderPieceId?, remainingDefenderIds? }` | A capture is deferred to the QTE, or a clash chain starts its next round. Keys stay hidden until the press phase; `attackerKeys`/`defenderKeys` always hold `keyShift + 1` letters (opening letter first, each later one live from `switchAt[i]`), `attackerPads`/`defenderPads` hold the same number of ordered 2x2 grids, and `serverNow` is the engine clock for the overlay's offset | [event-publisher.ts](../backend/app/ludo-engine/src/socket/event-publisher.ts) |

@@ -48,9 +48,9 @@ export function RoomsWindow({
 
                     The middle used to be the page's error line: a zero-width span
                     with `flex: 1 1 0` that grew into the row's slack and was centred
-                    in it. Two buttons cannot share a slot measured that way — a
+                    in it. Two buttons cannot share a slot measured that way (a
                     definite zero width exists to keep text out of the line-breaking
-                    maths, and a button is not text — so the message moved to a row
+                    maths, and a button is not text), so the message moved to a row
                     of its own directly under this one (34, item 2), and the two
                     buttons took the slack between the counter and the field. It is
                     a move, not a restyle: same type, same colours, and the three

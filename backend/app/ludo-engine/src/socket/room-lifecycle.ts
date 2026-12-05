@@ -150,10 +150,9 @@ export class RoomLifecycle {
     // The finished room's 60 s expiry timer is in-process only, so re-arm it.
     if (current.status === 'finished') {
       this.deps.postGame.onGameEnded(gameId);
-      // A finished room whose report never landed (a crash between the save and the
-      // POST, or a backend that refused it) is the one case nothing else retries: the
-      // event that started the delivery is long gone, and the state is what the retry
-      // validates against. R21's authoritative-state pass.
+      // A finished room whose report never landed (a crash before the POST, or a backend
+      // refusal) is the one case nothing else retries: the event is gone, and the state is
+      // what the retry validates against. R21's authoritative-state pass.
       if (!current.resultSubmitted) void this.deps.resultSubmitter.submitGameResult(gameId);
     }
 

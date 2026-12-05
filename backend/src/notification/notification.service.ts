@@ -146,12 +146,9 @@ export class NotificationService implements OnModuleDestroy {
   private unreadKey(userId: string): string {
     return `notif:${userId}:unread`;
   }
-  // Emit a notification
-  // Store a notification for a user (D12) and push it live over Redis Pub/Sub to
-  // every socket that account has open. Returns the row's id so the caller can keep
-  // it: an offer stores the id of its own announce row, and the accept or decline
-  // deletes that row from the bell whichever surface answered it (22.6). Undefined
-  // when nothing was stored, which is exactly when there is no row to delete.
+  // Store a notification for a user (D12) and push it live to every open socket. The id
+  // is returned so the caller can delete its own announce row on accept or decline; it
+  // is undefined when nothing was stored, which is when there is no row to delete.
   async notify(
     userId: string,
     type: NotificationType,

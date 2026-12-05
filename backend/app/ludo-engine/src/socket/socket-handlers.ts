@@ -146,16 +146,31 @@ export class SocketHandlers {
     })();
   }
 
-  // 'dice_tapped' event: the roller caught their spinning die (38.7). A cosmetic relay on
-  // the pattern `clash_press` sets — the seat, broadcast to the room, nothing else. It
-  // reads no state and takes no game lock: a tap cannot move the face or the landing, so
-  // there is nothing here for a client to profit from, and a stale one degrades to a
-  // client that does not see the branch. A socket bound to no seat asserts nothing.
-  handleDiceTap(socket: GameSocket): void {
+  // 'dice_tapped' event: the roller caught their spinning die. A cosmetic relay on the
+  // `clash_press` pattern: the payload names the roll and accepted flop count, so watchers
+  // apply the same branch. The server reads no state and takes no game lock.
+  handleDiceTap(socket: GameSocket, tap: unknown): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
     if (!gameId || !color) return;
-    this.engine.emitEvent({ type: 'dice_tapped', gameId, color });
+    if (!tap || typeof tap !== 'object') return;
+    const raw = tap as { rollId?: unknown; elapsedMs?: unknown; flops?: unknown };
+    const { rollId } = raw;
+    if (typeof rollId !== 'string' || rollId.length === 0 || rollId.length > 160) return;
+    if (typeof raw.elapsedMs !== 'number' || !Number.isFinite(raw.elapsedMs) || raw.elapsedMs < 0) {
+      return;
+    }
+    if (typeof raw.flops !== 'number' || !Number.isInteger(raw.flops)) return;
+    const { elapsedMs, flops } = raw;
+    if (flops < 0 || flops > 3) return;
+    this.engine.emitEvent({
+      type: 'dice_tapped',
+      gameId,
+      color,
+      rollId,
+      elapsedMs: Math.round(elapsedMs),
+      flops,
+    });
   }
 
   // 'clash_card_hold' event: the result-card release handshake. The client forecasts
@@ -301,10 +316,9 @@ export class SocketHandlers {
     void (async () => {
       try {
         await this.engine.startReconnectGrace(gameId, color, this.notifyAbort);
-        // Settle a mid-clash disconnect at once (higher meter wins, ties go to the
-        // attacker) instead of freezing the QTE for the grace window. `color` is the
-        // seat that left, so R1 keeps the abandoned round from going to it. This runs
-        // after startReconnectGrace released the lock; the resolve takes it again.
+        // Settle a mid-clash disconnect at once (higher meter wins, ties go to the attacker)
+        // instead of freezing the QTE for the grace window. `color` is the seat that left, so
+        // R1 keeps the abandoned round from going to it.
         await this.engine.resolveClashOnDisconnect(gameId, color);
       } catch (error) {
         console.error('Disconnect handler error:', error);

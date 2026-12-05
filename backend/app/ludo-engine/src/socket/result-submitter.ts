@@ -174,17 +174,15 @@ export class ResultSubmitter {
     }
   }
 
-  // POST one record per seat that left a room, and mark each one delivered only after
-  // its own 2xx. A room that closed passes every seat it held; a room that kept playing
-  // passes the seat that left. Whatever fails stays on the seat (`exitRecord`), so the
-  // wake pass tries again instead of losing the row.
+  // POST one record per seat that left, and mark each delivered only after its own 2xx. A
+  // closed room passes every seat; a room that kept playing passes the seat that left. A
+  // failure stays on `exitRecord`, so the wake pass tries again.
   async submitExits(gameId: string, records: ExitRecord[]): Promise<void> {
     if (records.length === 0) return;
     try {
-      // A room that never started is a room, not a match: the backend refuses every
-      // row with MATCH_ABANDON_NEVER_STARTED, so this pass would post one body per
-      // seat that is refused by design. The guard reads the same start stamp the
-      // backend's own check does (PvE writes it at creation, PvP when the game starts).
+      // A room that never started is a room, not a match: the backend refuses every row with
+      // MATCH_ABANDON_NEVER_STARTED. The guard reads the same start stamp as the backend
+      // (PvE writes it at creation, PvP when the game starts).
       const matchData = await this.store.getMatchData(gameId);
       if (!matchData?.startedAt) return;
       // The room's transcript rides each seat's body: the backend filters it per seat
@@ -219,10 +217,9 @@ export class ResultSubmitter {
     }
   }
 
-  // The room's transcript and its block ledger, read once per delivery: the backend
-  // applies the ledger per seat as it builds the rows, so one payload serves all of
-  // them. `null` when the room has no channel (PvE, hotseat, guest) or never wrote a
-  // line, which is what leaves `chat` null on those rows.
+  // The room's transcript and block ledger, read once per delivery: the backend applies the
+  // ledger per seat, so one payload serves all. `null` when the room has no channel or never
+  // wrote a line, which leaves `chat` null on those rows.
   private async readChat(
     gameId: string,
   ): Promise<{ lines: ChatLine[]; blocks: ChatBlock[] } | null> {
@@ -232,10 +229,9 @@ export class ResultSubmitter {
     return { lines, blocks: normalizeBlocks(state?.blockedPairs) };
   }
 
-  // A POST with a fixed backoff: 2xx is the only success, a 409 ("not yet") and a 5xx
-  // are retried, and any other 4xx is a body the backend will never accept. A 413 is
-  // the one refusal that is answered rather than retried as-is: `onTooLarge` shrinks
-  // the body once (the newest lines only) and the smaller one goes out immediately.
+  // A POST with fixed backoff: 2xx is success, a 409 ("not yet") and a 5xx are retried,
+  // and any other 4xx is permanent. A 413 goes through `onTooLarge`, which shrinks the body
+  // once and sends the smaller one.
   private async postWithRetry(
     url: string,
     makeBody: () => unknown,
