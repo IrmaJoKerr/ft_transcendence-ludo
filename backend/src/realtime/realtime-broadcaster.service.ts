@@ -11,7 +11,7 @@ import {
 import { parseFriendshipRecord } from '../friends/friendship-record';
 import { MatchQueryService, lobbyRoomsFor, myRoomsFor } from '../match/match.query.service';
 import { PRESENCE_COUNT_CHANNEL } from '../presence/presence.constants';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 import { EVENT_ROOMS_LIST, EVENT_ROOMS_MINE } from './realtime.constants';
 import { RealtimeGateway } from './realtime.gateway';
 
@@ -44,10 +44,8 @@ export class RealtimeBroadcaster implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
+    // Shared factory: REDIS_URL (managed/TLS) or REDIS_HOST/PORT/PASSWORD.
+    this.redis = createRedis();
     this.redis.on('error', (error) => {
       console.error('Redis error:', error.message);
     });

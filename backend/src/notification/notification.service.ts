@@ -2,7 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 
 import { randomUUID } from 'crypto';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 // Types
 // notification types.
 export type NotificationType =
@@ -86,13 +86,10 @@ export class NotificationService implements OnModuleDestroy {
   private deliverer: Deliver | null = null;
 
   constructor() {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    const opts = { host, port, password, retryStrategy: (t: number) => Math.min(t * 50, 2000) };
-
-    this.pub = new Redis(opts);
-    this.sub = new Redis(opts);
+    // Two connections on purpose: ioredis puts a client into subscriber mode on
+    // subscribe and no ordinary command runs there, so the publisher is separate.
+    this.pub = createRedis();
+    this.sub = createRedis();
 
     this.pub.on('error', (e) => {
       console.error('Notification pub Redis error:', e.message);

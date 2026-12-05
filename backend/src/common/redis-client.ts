@@ -1,17 +1,16 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 
 // One token and factory for process-local Redis clients. Modules inject the shared
 // client and the lifecycle provider quits it. Pub/sub needs no dedicated connection:
 // ioredis enters subscriber mode per client, and publishers here only call `publish`.
+// Connection details (REDIS_URL vs REDIS_HOST/PORT/PASSWORD) live in redis.ts, the
+// single factory, so a provider switch stays a one-env change.
 export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
 
 export function createRedisClient(label = 'Redis'): Redis {
-  const host = process.env.REDIS_HOST ?? 'redis';
-  const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-  const password = secret('REDIS_PASSWORD');
-  const client = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
+  const client = createRedis();
   client.on('error', (error) => {
     console.error(`${label} error:`, error.message);
   });

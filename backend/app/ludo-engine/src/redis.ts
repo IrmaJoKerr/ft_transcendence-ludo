@@ -79,7 +79,11 @@ export class RedisGameStore {
     const password = process.env.REDIS_PASSWORD;
 
     this.client = redisUrl
-      ? new Redis(redisUrl)
+      ? // lazyConnect matters here: `connect()` below rejects with "Redis is
+        // already connecting/connected" if constructing the client already opened
+        // the socket (ioredis auto-connects unless told otherwise). The store is
+        // the one client that is connected explicitly.
+        new Redis(redisUrl, { lazyConnect: true, retryStrategy: (t) => Math.min(t * 50, 2000) })
       : new Redis({
           host,
           port,

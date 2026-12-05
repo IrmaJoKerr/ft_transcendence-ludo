@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 
 @Injectable()
 // Redis sorted-set storage for leaderboards (one set per mode). Used by
@@ -11,12 +11,8 @@ export class LeaderboardRedisService implements OnModuleDestroy {
   private redis: Redis;
 
   constructor() {
-    // Host/port stay plain env : they're topology, not secrets.
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
+    // Shared factory: REDIS_URL (managed/TLS) or REDIS_HOST/PORT/PASSWORD.
+    this.redis = createRedis();
     this.redis.on('error', (error) => {
       console.error('Redis error:', error.message);
     });

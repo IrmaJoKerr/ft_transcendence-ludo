@@ -105,17 +105,25 @@ export class SocketServer {
   // disconnect. A flood from one account is refused, not served.
   private connections = new ConnectionCounter();
   constructor() {
-    this.store = new RedisGameStore();
+    // REDIS_URL (managed/TLS, e.g. rediss://) when set, otherwise the compose
+    // host/port/password. Subscribers and the store must all see the same server.
+    const redisUrl = process.env.REDIS_URL;
+    this.store = new RedisGameStore(redisUrl);
     this.publisher = new EventPublisher(this.store);
     this.clashManager = new ClashManager(this.store, this.publisher);
     this.engine = new LudoEngine(this.store, this.clashManager);
     const lobbyManager = new LobbyManager(this.store);
     this.engine.setLobbyManager(lobbyManager);
-    this.broadcaster = new RedisBroadcaster();
-    this.abandon = new MatchAbandonSubscriber(this.store, this.engine, (gameId) => {
-      this.lifecycle.cleanupGame(gameId);
-    });
-    this.blocks = new BlockSubscriber(this.store);
+    this.broadcaster = new RedisBroadcaster(redisUrl);
+    this.abandon = new MatchAbandonSubscriber(
+      this.store,
+      this.engine,
+      (gameId) => {
+        this.lifecycle.cleanupGame(gameId);
+      },
+      redisUrl,
+    );
+    this.blocks = new BlockSubscriber(this.store, redisUrl);
     // A WAITING room with fewer than two seats aborts after the idle timeout. The same
     // deadline drives the room banner, so the client reads one clock.
     this.idleLobby = new IdleLobbyWatcher(

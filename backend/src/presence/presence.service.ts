@@ -2,7 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 import { PrismaService } from '../prisma.service';
 import { NotificationService } from '../notification/notification.service';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 import {
   PRESENCE_CONNS_PREFIX,
   PRESENCE_COUNT_CHANNEL,
@@ -42,12 +42,8 @@ export class PresenceService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
   ) {
-    // Host/port stay plain env : they're topology, not secrets.
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
+    // Shared factory: REDIS_URL (managed/TLS) or REDIS_HOST/PORT/PASSWORD.
+    this.redis = createRedis();
     this.redis.on('error', (error) => {
       console.error('Redis error:', error.message);
     });

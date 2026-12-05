@@ -2,7 +2,7 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 import { CHAT_CHANNEL, chatLogKey, chatPubSubChannel, chatSeqKey } from '../common/channels';
 import { PrismaService } from '../prisma.service';
-import { secret } from '../secrets';
+import { createRedis } from '../redis';
 import { CHAT_HISTORY } from '../__shared__/chat.constants';
 
 // One frame of the public channel. `id` is the channel's sequence in string form:
@@ -67,10 +67,8 @@ export class ChatService implements OnModuleDestroy {
   private redis: Redis;
 
   constructor(private readonly prisma: PrismaService) {
-    const host = process.env.REDIS_HOST ?? 'redis';
-    const port = parseInt(process.env.REDIS_PORT ?? '6479', 10);
-    const password = secret('REDIS_PASSWORD');
-    this.redis = new Redis({ host, port, password, retryStrategy: (t) => Math.min(t * 50, 2000) });
+    // Shared factory: REDIS_URL (managed/TLS) or REDIS_HOST/PORT/PASSWORD.
+    this.redis = createRedis();
     this.redis.on('error', (error) => {
       console.error('Chat Redis error:', error.message);
     });
