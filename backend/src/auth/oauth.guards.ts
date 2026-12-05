@@ -2,13 +2,15 @@ import { CanActivate, ConflictException, ExecutionContext, Injectable } from '@n
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
 import { Request, Response } from 'express';
-import { requireSecret, isTunnelRequest } from '../secrets';
+import { requireSecret, isTunnelRequest, isTunnelConfigured } from '../secrets';
 import { AuthService } from './auth.service';
 
-// Per-mode frontend origin for OAuth redirects (local vs ngrok tunnel). Both
-// are required by the make env preflight, so no hardcoded fallback here.
-const LOCAL_FRONTEND_URL = requireSecret('FRONTEND_URL');
-const NGROK_FRONTEND_URL = requireSecret('NGROK_FRONTEND_URL');
+// Per-mode frontend origin for OAuth redirects (local vs ngrok tunnel). Both are
+// resolved at request time, never at module load: an online deployment has no
+// NGROK_* vars, and reading them here threw at boot before the server listened.
+// isTunnelConfigured() is the same test auth.module.ts uses to decide whether the
+// tunnel strategies exist, so a Host header naming ngrok can never select a
+// strategy that was never registered.
 
 // Builds one guard class per OAuth provider. Chooses the local vs ngrok
 // strategy per request from the Host header. Used on /api/auth/<provider> routes.
@@ -29,9 +31,10 @@ function tunnelAwareGuard(localStrategy: string, tunnelStrategy: string, provide
     // strategy, injects oauth-link state when needed, and handles rejections.
     canActivate(context: ExecutionContext): boolean | Promise<boolean> | Observable<boolean> {
       const req = context.switchToHttp().getRequest<Request>();
-      const tunnel = isTunnelRequest(req.get('host'));
+      const tunnel = isTunnelConfigured() && isTunnelRequest(req.get('host'));
       const guard = tunnel ? new TunnelGuard() : new LocalGuard();
-      const frontendUrl = tunnel ? NGROK_FRONTEND_URL : LOCAL_FRONTEND_URL;
+      // Read per request: only the mode actually in use must be configured.
+      const frontendUrl = requireSecret(tunnel ? 'NGROK_FRONTEND_URL' : 'FRONTEND_URL');
 
       // If the provider returned an OAuth error directly (e.g. ?error=access_denied)
       if (req.query.error) {

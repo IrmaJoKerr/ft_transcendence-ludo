@@ -24,6 +24,16 @@ export function requireSecret(name: string): string {
   return value;
 }
 
+// Whether the ngrok tunnel OAuth app is available at all. The tunnel is a
+// LOCAL/DEV feature: the compose stack's `make env` writes the NGROK_* vars and
+// `make tunnel` exposes the app through it, while an online deployment has none
+// of them. Anything that reads NGROK_* must ask this first — a module-scope
+// requireSecret('NGROK_FRONTEND_URL') threw at boot on such a deployment, before
+// the server ever listened.
+export function isTunnelConfigured(): boolean {
+  return !!secret('NGROK_FRONTEND_URL');
+}
+
 // Constant-time comparison of a presented secret against its configured value.
 // Both sides are hashed first, so a length mismatch cannot throw and the length
 // itself does not leak. A missing configured value still throws (loudly).

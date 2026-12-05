@@ -20,15 +20,17 @@ import { TwoFactorService } from './twofactor.service';
 import { SessionService } from './session.service';
 import { LoginLockoutService } from './login-lockout.service';
 import { PrismaService } from '../prisma.service';
-import { requireSecret } from '../secrets';
+import { requireSecret, isTunnelConfigured } from '../secrets';
 import { sessionJwtOptions } from './session-jwt';
 import { NotificationModule } from '../notification/notification.module';
 import { AvatarMetaModule } from '../avatar/avatar-meta.module';
 import { FriendshipEventsModule } from '../friends/friendship-events.module';
 
-// Both the localhost and ngrok OAuth apps are registered at once under
-// distinct passport strategy names. oauth.guards.ts picks per request via
-// the Host header, so local and tunnelled clients can log in concurrently.
+// When a tunnel is configured, both the localhost and ngrok OAuth apps are
+// registered at once under distinct passport strategy names, and oauth.guards.ts
+// picks per request via the Host header, so local and tunnelled clients can log
+// in concurrently. Without a tunnel only the localhost apps exist (see the
+// provider list below).
 
 @Module({
   imports: [
@@ -55,10 +57,17 @@ import { FriendshipEventsModule } from '../friends/friendship-events.module';
     GoogleStrategy,
     GithubStrategy,
     FortyTwoStrategy,
-    NgrokGoogleStrategy,
-    NgrokGithubStrategy,
-    NgrokFortyTwoStrategy,
     PrismaService,
+    // The ngrok-tunnel OAuth strategies are registered ONLY when a tunnel is
+    // configured. Their constructors call requireSecret('NGROK_*'), so
+    // registering them unconditionally crashed the boot of a deployment that
+    // deliberately has no tunnel (the online image). Being providers, Nest would
+    // construct them regardless of the Host header, which is why the gate lives
+    // here and not in oauth.guards.ts; the guard asks isTunnelConfigured() too,
+    // so neither side can drift.
+    ...(isTunnelConfigured()
+      ? [NgrokGoogleStrategy, NgrokGithubStrategy, NgrokFortyTwoStrategy]
+      : []),
   ],
   // Re-exported so feature modules (e.g. MatchModule) get the *configured*
   // JwtModule rather than registering a second, secret-less instance.

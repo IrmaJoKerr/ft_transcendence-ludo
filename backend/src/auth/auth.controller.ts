@@ -26,7 +26,7 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { GoogleAuthGuard, GithubAuthGuard, FortyTwoAuthGuard } from './oauth.guards';
-import { requireSecret, isTunnelRequest } from '../secrets';
+import { requireSecret, isTunnelRequest, isTunnelConfigured } from '../secrets';
 import { CSRF_COOKIE, issueCsrfCookie, isValidCsrfToken } from '../common/csrf';
 import { ACCESS_COOKIE } from './auth.constants';
 
@@ -37,19 +37,19 @@ const REFRESH_COOKIE = 'refresh_token';
 const REFRESH_PATH = '/api/auth';
 const REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days, matches SessionService TTL
 
-const LOCAL_FRONTEND_URL = requireSecret('FRONTEND_URL');
-const NGROK_FRONTEND_URL = requireSecret('NGROK_FRONTEND_URL');
 // This machine's LAN address (optional; `make lan` writes it) + the published TLS port.
 const LAN_IP = process.env.LAN_IP?.trim();
 const HTTPS_PORT = process.env.HTTPS_PORT ?? '8443';
 
 // Public frontend URL for this request: tunnel, LAN, or localhost.
 // See docs/backend/Backend-auth-module.md (Frontend URL resolution).
+// Read at request time, not at module load: an online deployment has no NGROK_*
+// vars at all, and a module-scope read threw at boot before the server listened.
 function frontendUrlFor(req: Request): string {
   const host = req.get('host') ?? '';
-  if (isTunnelRequest(host)) return NGROK_FRONTEND_URL;
+  if (isTunnelConfigured() && isTunnelRequest(host)) return requireSecret('NGROK_FRONTEND_URL');
   if (LAN_IP && host.split(':')[0] === LAN_IP) return `https://${LAN_IP}:${HTTPS_PORT}`;
-  return LOCAL_FRONTEND_URL;
+  return requireSecret('FRONTEND_URL');
 }
 
 @Controller('api/auth')
