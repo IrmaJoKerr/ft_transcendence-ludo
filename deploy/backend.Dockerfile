@@ -9,14 +9,23 @@
 # frontend/ and backend/ can be copied:
 #   docker build -f deploy/backend.Dockerfile .
 #
-# Required runtime env (set via Render): DATABASE_URL (Supabase), REDIS_URL
-# (Upstash), ENGINE_URL (engine's public URL), JWT_SECRET, ENGINE_API_KEY,
-# FRONTEND_URL, OAuth client ids/secrets/callbacks. The docker-entrypoint.sh
-# runs `prisma db push` on boot, so the Supabase schema is created/updated
-# automatically.
+# Debian (glibc) rather than alpine, on purpose: the committed package-lock.json
+# records native optional deps for the platform it was generated on, and
+# lightningcss / @tailwindcss/oxide are present only as the glibc variants. npm
+# will not add the musl ones to an existing lock, so an alpine build fails in the
+# SPA step with "Cannot find module '../lightningcss.linux-x64-musl.node'". All
+# three stages therefore share one glibc base, which also keeps the native
+# modules (sharp, bcrypt) consistent between builder and runtime. Target is
+# linux/amd64, which is what Render builds.
+#
+# Required runtime env (set via Render): DATABASE_URL (Supabase session-pooler
+# URI), REDIS_URL (Upstash rediss://), ENGINE_URL (the engine's URL), JWT_SECRET,
+# ENGINE_JWT_SECRET, OAUTH_STATE_SECRET, ENGINE_API_KEY, FRONTEND_URL, and the
+# OAuth client ids/secrets/callbacks. docker-entrypoint.sh runs `prisma db push`
+# on boot, so the Supabase schema is created/updated automatically.
 
 # ── Frontend stage: build the SPA ───────────────────────────────────────────
-FROM node:22-alpine AS frontend
+FROM node:22-bookworm-slim AS frontend
 WORKDIR /fe
 COPY frontend/package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
@@ -29,9 +38,12 @@ COPY common/src ./src/__shared__/
 RUN npm run build
 
 # ── Backend stage: build the NestJS app ─────────────────────────────────────
-FROM node:22-alpine AS backend
+FROM node:22-bookworm-slim AS backend
 WORKDIR /be
-RUN apk add --no-cache python3 make g++
+# bcrypt builds from source; sharp ships prebuilt binaries (no libvips needed).
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 COPY backend/package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY backend/ ./
@@ -45,7 +57,7 @@ RUN npx prisma generate
 RUN npm run build
 
 # ── Runtime: backend + SPA ──────────────────────────────────────────────────
-FROM node:22-alpine
+FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=backend /be/dist ./dist
 COPY --from=backend /be/generated ./generated
