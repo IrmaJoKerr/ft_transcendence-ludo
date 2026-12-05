@@ -1,371 +1,612 @@
-# RETRO LUDO '42: Full Ruleset
+# RETRO LUDO '42: Rules and Arena Protocols
 
-This document describes the Ludo rules the engine enforces.
+This document describes the rules the engine enforces. It uses the same terms as
+the in-game rules deck. The standard rules apply unless a room mutation says
+otherwise. Room mutations are listed in [section 8](#8-room-mutations).
 
-## Table of Contents
+## Contents
 
-1. [The track length](#1-the-track-length-in-one-number-57)
-2. [Objective](#2-objective)
-3. [Setup](#3-setup)
-4. [Turn order](#4-turn-order)
-5. [Rolling and entering the board](#5-rolling-and-entering-the-board)
-6. [Movement and capturing](#6-movement-and-capturing)
-7. [Blocking (blockades)](#7-blocking-blockades)
-8. [Star spaces (safe zones)](#8-star-spaces-safe-zones)
-9. [Colored columns (home stretch)](#9-colored-columns-home-stretch)
-10. [Home triangle (the end)](#10-home-triangle-the-end)
-11. [Bonus rolls at a glance](#11-bonus-rolls-at-a-glance)
-12. [Quick reference](#12-quick-reference)
+1. [Terms and objective](#1-terms-and-objective)
+2. [Board route and setup](#2-board-route-and-setup)
+3. [Turn order and dice](#3-turn-order-and-dice)
+4. [Movement and capture](#4-movement-and-capture)
+5. [Star spaces](#5-star-spaces)
+6. [Blockades](#6-blockades)
+7. [Home lane and home triangle](#7-home-lane-and-home-triangle)
+8. [Room mutations](#8-room-mutations)
+9. [Clash System](#9-clash-system)
+10. [No Safe Zones](#10-no-safe-zones)
+11. [Free Exit](#11-free-exit)
+12. [Game Animations](#12-game-animations)
+13. [Quick reference](#13-quick-reference)
 
 ---
 
+## 1. Terms and objective
 
-## 1. The Track Length in One Number: 57
+| Term | Meaning |
+| --- | --- |
+| Starting Area | The four-piece bay where a squad begins. The board's seat labels still read PRISON. |
+| Track | The shared 52-space loop around the board. |
+| Track position | One of the 52 shared squares on the loop. A squad's own step number is counted from its start square. |
+| Start square | The star square where one squad enters the track. |
+| Home lane | The five coloured squares that lead to a squad's home triangle. |
+| Home Triangle | The final square in the centre of the board. |
+| Piece | One of the four figures a squad moves. |
+| Defender | The squad that already occupies a square. |
+| Attacker | The squad that lands on that square. |
+| Blockade | Two or more pieces of the same squad on one main-track square, when the square is not a protected star. |
+| Wall | A blockade that an attacker tries to break in Clash Mode, with one clash per defender. |
+| Safe star | One of the eight star-marked squares on the track. |
 
-In Ludo, it takes **57 exact moves** for each piece to go from the starting
-position to the final home triangle. This distance is split into two parts:
+A squad consists of one player and four pieces. The objective is to move all
+four pieces from the Starting Area to the Home Triangle before any other squad.
 
-- **52 spaces** to go once around the main board, and
-- **5 spaces** to go up your colored home column to the center.
+A piece travels **57 steps** from the Starting Area to the Home Triangle:
 
-Each player has 4 pieces, so your goal is to get all 4 pieces to finish: a
-total of **228 moves** (57 × 4) is the fewest moves needed to win.
-
-But these numbers are the *fewest* moves. In a real game it usually takes much
-longer, because pieces often get captured by opponents and have to start over
-from the beginning.
+- 51 main-track steps (step 1 is the start square);
+- 5 steps along the squad's home lane;
+- 1 final step into the Home Triangle.
 
 ```mermaid
 flowchart LR
-    P["🏁 Prison<br/>(starting area)"] -->|"roll a 6"| S["★ Your start space"]
-    S --> T["Main track<br/>52 spaces"]
-    T --> C["Your colored home column<br/>5 spaces"]
-    C --> G["🏠 Home triangle"]
+    P["Starting Area<br/>step 0"] -->|"roll a 6<br/>(standard room)"| S["Start square<br/>step 1"]
+    S --> T["Main track<br/>steps 2-51"]
+    T --> L["Home lane<br/>steps 52-56"]
+    L --> G["Home Triangle<br/>step 57"]
 ```
 
-| Step range | Zone | Who can be here |
-|------------|------|-----------------|
-| 0 | Prison (starting area) | Only you |
-| 1–51 | Main track (52-space loop) | Everyone |
-| 52–56 | Colored home column | Only you |
-| 57 | Home triangle | Only you (finished) |
+| Step | Zone | Who may occupy it |
+| --- | --- | --- |
+| 0 | Starting Area | The owning squad only |
+| 1-51 | Main track | Every squad |
+| 52-56 | Home lane | The owning squad only |
+| 57 | Home Triangle | The owning squad only |
 
-
----
----
-
-
-## 2. Objective
-
-Be the first player to get **all four** of your pieces from the Starting Area
-to the Home Triangle.
-
+The shortest possible match moves each piece 57 steps: **228 steps** for four
+pieces. Captures and blocked moves usually make a real match longer.
 
 ---
----
 
-
-## 3. Setup
-
-Each player picks one of the four colors (**Red, Green, Yellow, Blue**) and
-puts their four pieces in their matching Starting Area.
-
-
----
----
-
-
-## 4. Turn Order
-
-Players take turns **clockwise**: blue → red → green → yellow, skipping any corner that holds no
-seat. Seat position does not enter into it: the colour a player claimed decides when they move, and
-a colour nobody picked never appears. On your turn you roll the die once.
-
-
----
----
-
-
-## 5. Rolling and Entering the Board
-
-### Entering play ("leaving Prison")
-
-Pieces start locked in the Starting Area (the **Prison**). To get a piece out
-onto the track you **must roll a 6**.
-
-> ⚙️ How it works: when you roll a 6 to leave Prison, your piece lands on
-> **your start space** (your own ★). The 6 is used up to get out: the other
-> 5 steps are **not** used. Your next roll moves the piece 1–6 spaces like
-> normal.
-
-### The "6" rule
-
-- Rolling a **6** gives you a **bonus roll**.
-- You can use the 6 to **bring a new piece out** *or* **move a piece already
-  on the track**.
-- If you roll **three 6s in a row**, you **lose your turn** (and start counting
-  6s over again).
+## 2. Board route and setup
 
 ```mermaid
 flowchart TD
-    A["You roll the die"] --> B{"Was it a 6?"}
-    B -- "No" --> C["Move a piece on the track<br/>(or pass if none can move)"]
-    B -- "Yes (1st or 2nd in a row)" --> D["Use the 6 to bring a piece out<br/>or move one forward"]
-    D --> E["🎲 Bonus roll!"]
-    B -- "Yes (3rd in a row)" --> F["❌ You lose your turn<br/>pass the die"]
-    C --> G["Turn ends"]
-    F --> G
-    E --> A
+    A["Starting Area<br/>4 pieces"] --> B["Start square<br/>step 1"]
+    B --> C["Main track<br/>steps 1-51"]
+    C --> D{"Reach the<br/>home lane?"}
+    D -->|"Yes"| E["Home lane<br/>steps 52-56"]
+    D -->|"No"| C
+    E --> F["Home Triangle<br/>step 57"]
+    F --> G{"All 4 pieces<br/>at step 57?"}
+    G -->|"No"| C
+    G -->|"Yes"| H["Match won"]
 ```
 
+Each player chooses one colour: **red, green, yellow, or blue**. The four
+pieces of that colour begin in its Starting Area. Two to four squads may play,
+depending on the room.
 
 ---
----
 
+## 3. Turn order and dice
 
-## 6. Movement and Capturing
+Turn order follows the fixed colour sequence:
 
-### Moving
+```text
+blue -> red -> green -> yellow -> blue
+```
 
-Move a piece **forward clockwise** the exact number of spaces shown on the die.
-You can never move past the home triangle: if the roll is too big, that piece
-cannot move (so you pass, or move a different piece).
+A colour with no seated player is skipped. Seat position at the table does not
+change the order. The first active colour in that sequence takes the first turn.
 
-### Capturing
-
-If your piece lands on a space with an **opponent's piece**, you **capture**
-it: it goes back to their Starting Area (Prison), and **you get a bonus roll**.
-
-Captures only happen on the **main track (steps 1–51)**. Pieces in the home
-column and on star spaces are safe (see below). A stack of two or more same-color pieces is a blockade in normal play, so it cannot be captured as one piece.
+On a turn, the player rolls one six-sided die. A roll produces one of four
+outcomes:
 
 ```mermaid
 flowchart TD
-    A["Your piece LANDS on a square"] --> B{"Who is there?"}
-    B -- "Nobody" --> C["Just take the square"]
-    B -- "One opponent (main track)" --> D["💥 Capture it — send it back to Prison"]
-    B -- "Opponent on a ★ star space" --> E["Share the square — no capture"]
-    B -- "A wall (2+ stacked)" --> F["Blocked: you cannot pass it or land on it"]
-    D --> G["🎲 Bonus roll"]
-    C --> H["Turn ends (unless 6 / capture)"]
+    R["Roll one die"] --> S{"Is the result 6?"}
+    S -->|"No"| M["Move one legal piece<br/>the full distance"]
+    S -->|"Yes, first or second 6"| B["Move one legal piece<br/>or enter the track"]
+    S -->|"Yes, third 6 in a row"| L["Turn ends<br/>no move"]
+    B --> X["Bonus roll"]
+    X --> R
+    M --> E["Turn ends"]
+    L --> E
+```
+
+### 3.1 Entering the track
+
+In a standard room, a piece leaves the Starting Area only on a roll of **6**.
+The piece lands on its own start square at **step 1**. The six is spent on the
+entry; it does **not** move the piece six steps. The player then takes the bonus
+roll.
+
+### 3.2 Consecutive sixes
+
+- A first or second consecutive 6 earns a bonus roll.
+- A third consecutive 6 ends the turn immediately. The player does not move and
+  does not roll again.
+- The count resets when the player's turn ends.
+
+### 3.3 No legal move
+
+If no piece can move, the turn passes automatically. If the roll was a 6, the
+player keeps the bonus roll even when no piece could move.
+
+---
+
+## 4. Movement and capture
+
+### 4.1 Movement
+
+A piece moves forward along its own route by the exact number on the die. It may
+not move past the Home Triangle. A move that would overshoot the Home Triangle
+is not legal for that piece, so the player must choose another legal move or
+pass.
+
+### 4.2 Capture
+
+A capture occurs only when an attacker **lands exactly** on a square occupied by
+one or more opponents, and the landing is a legal attack. Passing over a square
+never captures anything.
+
+```mermaid
+flowchart TD
+    A["Attacker lands on a square"] --> B{"What occupies the square?"}
+    B -->|"Nothing"| C["Move ends"]
+    B -->|"One opponent<br/>ordinary square"| D["Capture<br/>defender returns to its Starting Area"]
+    B -->|"One opponent<br/>safe star"| E["Both pieces share the square"]
+    B -->|"A wall<br/>2+ same-colour opponents"| F["Move is blocked<br/>unless Clash Mode and a token allow the attempt"]
+    D --> G["Attacker earns a bonus roll"]
+    C --> H["Turn ends unless the roll was a 6"]
     E --> H
     F --> H
 ```
 
-The flow above is the standard room. Three room rules and the Wall Breaker change it, and each has a page in the in-game rules deck:
+A capture sends every defender on the square back to **step 0**. The attacker
+earns one bonus roll. If the attacker loses a clash, the attacker does not earn
+a bonus roll, even when the original roll was a 6.
 
-- **Clash mode** turns every capture into a quick-time event (QTE): the attacker and the defender race for the press
-  target, and the loser goes to prison, the attacker included. A wall is one clash per defender.
-- **Hardcore** removes the star shield, so a star space does not protect a piece and does not allow a stack to share it.
-- **Free exit** opens the prison on any roll: the exit is an ordinary move that LANDS on the step rolled.
-- **The Wall Breaker** is the one way to fight a wall: one token per seat, and the roll must LAND the
-  piece exactly on the wall's square. The seat arms the switch first (`arm_wall_breaker`), a wall anywhere
-  before the landing square still blocks the move, and a clash won against a single defender pays one
-  token back, up to three.
-
-Nothing is ever attacked on a square a piece passes over: for a single defender and for a wall alike, the
-roll has to place the attacker on the target's square.
-
+On an unprotected square, a landing can hold two defenders of different colours.
+That is not a wall: a wall requires two or more pieces of the **same** squad. In
+Clash Mode the attacker fights one clash per defender; without Clash Mode, the
+landing captures every opponent on the square.
 
 ---
+
+## 5. Star spaces
+
+The main track has eight star spaces at these shared track positions:
+
+```text
+1, 9, 14, 22, 27, 35, 40, 48
+```
+
+Each squad's start square is one of the eight stars. On a star space:
+
+1. A piece cannot be captured.
+2. Pieces from different squads may share the square.
+3. Two or more pieces of the same squad do **not** form a blockade.
+
+```text
+Safe star — two squads share one square:
+
+Track positions:  26    27*   28
+Cells:           [  ]  [RG]  [  ]
+
+R = red piece, G = green piece, * = star
+Result: no capture. Both pieces remain on the star.
+```
+
+A star protects only the piece that stands on it. It does not protect a piece
+that is merely passing through.
+
 ---
 
+## 6. Blockades
 
-<a id="7-blocking-blockades"></a>
-## 7. 🚧 Blocking (Blockades)
+### 6.1 Forming a blockade
 
-This is the best trick for defending your position. It lets you *guard* by
-stacking your own pieces.
+Two or more pieces of the **same squad** on one main-track square form a
+blockade, unless the square is a protected star. A player may move a second
+piece onto a square already occupied by their own piece.
 
-### What a blockade is
+```text
+Blockade — two red pieces on one track square:
 
-When **two or more of your own pieces** land on the **exact same space** on the
-main track, they form a **blockade**.
+Track positions:  16    17    18    19    20
+Cells:           [  ]  [RR]  [  ]  [  ]  [  ]
 
-```
-Blockade formed — two RED pieces stacked on one track square:
-
-   Track (positions 16 – 22):
-   ⭐22   21   20   19   18   17   16
-   [ ]   [ ]  [ ]  [ ]  [ ]  [ ]  [RR]
-
-   Position 17 holds TWO red pieces → a RED blockade.
+RR = two red pieces. Track position 17 holds a red blockade.
 ```
 
-> ✅ You can make one by moving a second piece onto a space your own piece
-> already sits on. This is allowed: your own pieces never block *you*.
+### 6.2 Effect
 
-### What a blockade does
+An opponent cannot:
 
-A blockade **cannot be crossed**:
+- pass over the blockade square;
+- land on it, unless Clash Mode and a Wall Breaker token allow the attack;
+- capture it with an ordinary landing;
+- share the blockade square.
 
-1. **Opponents cannot pass through it.** If their move path crosses the
-   blockade square, that move is not allowed.
-2. **Opponents cannot land on it.** It cannot be captured and cannot be shared.
+The blockade does not block its own squad.
 
-```
-Blockade blocks a passing piece:
+```text
+Blocked landing — a blockade on the landing square:
 
-   GREEN piece at position 24 rolls a 4 → wants to reach position 28.
+Red at step 24 rolls 4 and wants step 28.
+Track positions:  24    25    26    27*   28
+Cells:           [R ]  [  ]  [  ]  [  ]  [BB]
 
-   Track (positions 23 – 29):
-   23   24   25   26   27⭐  28   29
-   [ ]  [G]  [ ]  [ ]  [ ]  [BB] [ ]
+The move would land on step 28, which holds a blue blockade.
+The move is not legal. Red cannot land on the blockade.
 
-   The path crosses 25, 26, 27, 28. Position 28 is a BLUE blockade
-   (2 blue pieces) → the move is NOT allowed. Green cannot jump over it.
-```
+Blocked crossing — a blockade before the landing square:
 
-```
-Blockade blocks a landing:
+Red at step 24 rolls 6 and wants step 30.
+Track positions:  24    25    26    27*   28    29    30
+Cells:           [R ]  [  ]  [  ]  [  ]  [BB]  [  ]  [  ]
 
-   GREEN piece at position 19 rolls a 5 → would land on position 24.
-
-   Track (positions 19 – 25):
-   19   20   21   22⭐  23   24   25
-   [G]  [ ]  [ ]  [ ]  [ ]  [YY] [ ]
-
-   Landing square 24 holds a YELLOW blockade → the move is NOT allowed.
-   Green must pick a different piece or pass.
+The path would cross step 28, which holds a blue blockade.
+The move is not legal. Red cannot pass the blockade.
 ```
 
-### Where blockades DON'T work
+### 6.3 Where blockades do not form
 
-- **On ★ star (safe) spaces.** Safe zones never make a blockade. If two of your
-  pieces are on a star space, they share it but do **not** block anyone.
-- **In the home column or home triangle (steps 52–57).** Blockades only work
-  on the main track.
-- **Against your own pieces.** Your blockade only blocks *opponents*, never you.
+- **Safe stars.** Same-squad pieces may share a star, but the stack does not
+  block anyone.
+- **Home lane and Home Triangle.** Blockades exist only on the main track.
+- **Mixed colours.** Two pieces of different colours are not a blockade and are
+  not a wall.
 
-### Blockade strategy
-
-- **Early game:** stack two pieces to make a moving "tank" that opponents
-  can't stop or capture.
-- **Mid game:** put a blockade on a busy part of the track to slow down an
-  opponent who is about to pass you.
-- **⚠️ Careful:** a blockade is strong, but it also means two of your
-  pieces are stuck together instead of covering more ground.
-
+A blockade is strong, but it also keeps two of the squad's pieces on one square.
+That trade-off is the cost of the defence.
 
 ---
----
 
+## 7. Home lane and home triangle
 
-<a id="8-star-spaces-safe-zones"></a>
-## 8. ⭐ Star Spaces (Safe Zones)
+### 7.1 Home lane
 
-There are **eight** star spaces on the main track, at these shared track
-positions:
+Each squad has a five-square home lane in its own colour. Only that squad may
+enter the lane. A piece in its home lane cannot be captured, and a same-squad
+stack there is safe but does not block movement.
 
-```
-  1, 9, 14, 22, 27, 35, 40, 48
-```
+```text
+Home lane — only red may enter:
 
-Each player's **start space is one of these** (that's why your start space has
-a star). Rules for star spaces:
+Step:   51    52    53    54    55    56    57
+Cells: [  ]  [R ]  [R ]  [  ]  [  ]  [  ]  [H ]
 
-1. **Pieces on a star space cannot be captured.** If an opponent lands on your
-   piece here, you both **share the space**.
-2. **Blockades cannot be made on star spaces** to stop others landing there.
-3. They are the only squares where pieces of *different* colors can share a
-   square.
-
-```
-Safe space — sharing is allowed:
-
-   RED piece is on star position 27⭐.
-   GREEN rolls a 5 and lands on position 27.
-
-   Track (positions 23 – 29):
-   23   24   25   26   27⭐  28   29
-   [ ]  [ ]  [ ]  [ ]  [RG] [ ]  [ ]
-
-   Result: no capture. Red and Green now SHARE the star space.
+R = red piece, H = Home Triangle
+Green can never land on steps 52-56.
 ```
 
+### 7.2 Home Triangle
 
----
----
+The Home Triangle is step 57. A piece enters it only with the **exact** roll
+needed to reach step 57.
 
+```text
+Exact entry:
 
-<a id="9-colored-columns-home-stretch"></a>
-## 9. 🎨 Colored Columns (Home Stretch)
+A red piece stands on step 55.
+Step:   55    56    57
+Cells: [R ]  [  ]  [H ]
 
-- **What it is:** a vertical row of **5 colored spaces** matching your piece's
-  color, leading straight to the center (steps 52–56).
-- **Who can enter:** only pieces of the matching color. Opponents cannot enter
-  your colored column, so your pieces are **100% safe from capture** here.
-- **Blockades:** not allowed inside your own column. A stack there is safe, but it does not block movement.
-
-```
-Home stretch — only the owner can enter:
-
-   RED pieces are climbing the red column (steps 52, 53, 54).
-
-   Step:   51   52   53   54   55   56   57
-          [ ]  [R]  [R]  [ ]  [ ]  [ ]  [🏠]
-
-   GREEN can never land on steps 52–56. Red pieces here are untouchable.
+Roll 2 -> the piece enters the Home Triangle.
+Roll 3, 4, 5, or 6 -> that piece cannot move.
 ```
 
+A piece in the Home Triangle stays there for the rest of the match. The first
+squad to place all four pieces on step 57 wins.
 
 ---
----
 
+## 8. Room mutations
 
-<a id="10-home-triangle-the-end"></a>
-## 10. 🏠 Home Triangle (The End)
+The host may enable these room rules before the match starts. Each mutation is
+independent unless a rule below says otherwise.
 
-- **What it is:** the large colored triangle in the exact center of the board
-  (step 57).
-- **How to enter:** you must roll the **exact number** needed to land on it.
-  If your piece is 3 spaces away, you must roll exactly a 3. Rolling a 4 or 5
-  means that piece cannot move and your turn passes.
-- **Once inside:** the piece **stays there forever**: it can never be captured
-  or moved again. Get all 4 pieces here to win.
+| Mutation | Default | Effect |
+| --- | --- | --- |
+| Clash Mode | Off | A capture becomes a letter race described in [section 9](#9-clash-system). |
+| No Safe Zones | Off | Star spaces stop protecting pieces, including stacked pieces. |
+| Free Exit | Off | Any roll may leave the Starting Area. |
+| Clash Multi-Spectrum Hop | Off | The required clash letter changes once or twice. Requires Clash Mode. |
+| Game Animations | On | Plays the attack, clash, and goal scenes. This is presentation only and does not change a rule. |
 
+```mermaid
+flowchart TD
+    A["Standard room"] --> B{"Host enables a mutation"}
+    B --> C["Clash Mode<br/>capture becomes a letter race"]
+    B --> D["No Safe Zones<br/>stars stop protecting"]
+    B --> E["Free Exit<br/>any roll leaves the Starting Area"]
+    C --> F["Clash Multi-Spectrum Hop<br/>letters change during the race"]
+    C --> G["Wall Breaker<br/>token-based wall attack"]
 ```
-Exact roll needed:
 
-   RED piece is at step 55 of the red column, 2 steps from home.
+---
 
-   Step:   55   56   57
-          [R]  [ ]  [🏠]
+## 9. Clash System
 
-   Roll a 2 → piece lands in the Home Triangle. ✅
-   Roll a 3, 4, 5, or 6 → too far, piece stays put, turn passes.
+Clash Mode changes one moment: a landing that would capture. The rest of the
+turn works normally.
+
+### 9.1 When a clash starts
+
+A clash starts when an attacker's move **lands on a main-track square that is not
+a protected star, occupied by one or more opponents**. A piece that merely
+passes over an occupied square does not start a clash.
+
+- One defender: one clash.
+- Two defenders of different colours: one clash per defender, fought in order.
+- A wall of two or more same-colour defenders: one clash per defender, and the
+  attempt requires one Wall Breaker token.
+
+### 9.2 Timeline
+
+All times are measured from the start of the clash.
+
+```text
+0.0 s          1.5 s           4.5 s                       9.5 s
+|-- CLASH! ----|-- 3-2-1 -----|-- press window, 5 s -------|
+                                                          |
+                                      +1.5 s for each letter switch
 ```
 
+1. **Reveal (1.5 s).** The screen shows `CLASH!` and the two roles: defender and
+   attacker. The required letters are hidden.
+2. **Countdown (3 s).** The screen counts down from three. The letters remain
+   hidden.
+3. **Press window (5 s).** Both sides press their letter. The first side to fill
+   its meter wins.
+4. **Resolution.** The result card names the winner and the loser.
+
+A letter switch adds **1.5 seconds** to the press window. One switch makes the
+window 6.5 seconds; two switches make it 8 seconds.
+
+### 9.3 Pressing
+
+The defender and the attacker each receive one letter.
+
+- **Keyboard:** press the letter shown for your side.
+- **Touch screen:** tap the circle that shows your letter. One tap counts as
+  1.5 presses.
+- The server accepts at most one press about every 110 ms per side.
+- A press for the wrong letter does not count.
+
+The meter target is 42 accepted presses in a 5-second window. It scales with the
+window:
+
+| Letter switches | Press window | Target |
+| --- | --- | --- |
+| 0 | 5.0 s | 42 |
+| 1 | 6.5 s | 55 |
+| 2 | 8.0 s | 67 |
+
+The default touch letters are:
+
+```text
+Defender  Q W E A S D Z X C
+Attacker  U I O H J K B N M
+```
+
+### 9.4 Outcome
+
+```mermaid
+flowchart TD
+    A["Clash resolved"] --> B{"Who filled the meter first?"}
+    B -->|"Attacker"| C["Defenders on the square go to step 0"]
+    C --> D["Attacker stays on the square"]
+    D --> E["Attacker earns a bonus roll"]
+    B -->|"Defender"| F["Attacker goes to step 0"]
+    F --> G["Defender stays on the square"]
+    G --> H["Attacker's turn ends<br/>no bonus roll"]
+```
+
+If the press window expires before either side fills its meter, the side with
+more accepted presses wins. A tie goes to the attacker.
+
+### 9.5 Walls and clash chains
+
+A wall is a blockade: two or more pieces of the **same** defending squad on one
+square. A clash against a wall is a chain: one clash for each defender on that
+square.
+
+```mermaid
+flowchart TD
+    A["Attacker lands on a wall<br/>spends 1 Wall Breaker token"] --> B["Round 1<br/>fight defender 1"]
+    B -->|"Win"| C{"More defenders?"}
+    C -->|"Yes"| D["Next round<br/>fight the next defender"]
+    D -->|"Win"| C
+    C -->|"No"| E["Wall broken<br/>all defenders go to step 0"]
+    B -->|"Lose"| F["Wall holds<br/>attacker goes to step 0"]
+    D -->|"Lose"| F
+```
+
+- The attacker must win **every** round to break the wall.
+- A defender beaten in an earlier round stays at step 0 even if the wall
+  eventually holds.
+- Breaking a wall returns no token. An attacker that beats a single defender
+  returns one: see [section 9.6](#96-wall-breaker).
+- A mixed-colour pair is not a wall, so it does not require a token.
+
+### 9.6 Wall Breaker
+
+Wall Breaker is the token that allows an attack on a wall in Clash Mode.
+
+**Starting stock.** Each player begins with **one** token. A player may hold at
+most **three**.
+
+**When a token is required.** Any landing on a wall costs one token, whether the
+attacking piece comes from the track or directly from the Starting Area.
+
+**Arming the token.** The player arms the Wall Breaker switch in the token
+column beside the roster, then selects the piece that makes the attack. The arm
+lasts one turn. Selecting an unarmed piece against a wall is refused.
+
+**Spending the token.** The token is spent when the attack begins. It is not
+returned if the attacker loses the clash.
+
+**Recovering a token.** An attacker who wins a clash against **exactly one**
+defender returns one token, up to the three-token limit. Breaking a wall does not
+return a token.
+
+**Exact landing only.** The roll must reach the wall by itself. A token buys the
+landing, never a crossing:
+
+```text
+Allowed: the roll lands exactly on the wall.
+
+Step:   20    21    22    23    24
+Cells: [R ]  [  ]  [  ]  [  ]  [BB]
+Roll 4 -> red lands on the blue wall and spends one token.
+
+Not allowed: a wall stands before the landing square.
+
+Step:   20    21    22    23    24
+Cells: [R ]  [  ]  [BB]  [  ]  [  ]
+Roll 4 -> the piece would cross step 22. The move is not legal.
+```
+
+**Protected stars.** A same-squad stack on a protected star is not a wall and is
+not a valid target. A star that has lost its protection under No Safe Zones may
+hold a breakable wall.
+
+**Skip.** When every legal move is a token-priced wall attack, the interface
+offers `SKIP`. Skip passes the turn and keeps the token. It is not offered while
+an ordinary move exists.
+
+### 9.7 Clash Multi-Spectrum Hop
+
+This mutation requires Clash Mode. The host chooses one or two switches per
+clash.
+
+- The required letter changes at the scheduled switch.
+- A warning appears before every switch.
+- The touch pad redraws its letters at the switch.
+- The press window grows by 1.5 seconds per switch, and the target grows with it.
+
+A press for the old letter stops counting once the switch occurs.
 
 ---
+
+## 10. No Safe Zones
+
+No Safe Zones removes the protection of the eight star spaces.
+
+```text
+Standard room:                  No Safe Zones:
+        ★                               ★
+    [ R ] [ G ]                    [ R ] -> [ G ]
+    share, no capture              capture is allowed
+```
+
+Under this mutation:
+
+- A piece on any main-track square may be captured, including its own start
+  square.
+- A star no longer allows pieces of different squads to share in safety. The
+  landing follows the ordinary capture rule.
+- Two pieces of the same squad on a star now form a wall that blocks the path.
+- Under this mutation, that star wall can be attacked in Clash Mode with a Wall
+  Breaker token, like a wall on an ordinary square. With the standard rules, a
+  same-squad stack on a star is not a wall at all.
+- The home lane and Home Triangle still protect their owner's pieces.
+
+A protected star is never a valid Wall Breaker target. Turning off No Safe Zones
+restores that protection.
+
 ---
 
+## 11. Free Exit
 
-## 11. Bonus Rolls at a Glance
+Free Exit changes how a piece leaves the Starting Area.
 
-| Situation | Do you get another roll? |
-|-----------|--------------------------|
-| Roll a 6 (1st or 2nd in a row) | ✅ Yes |
-| Capture an opponent's piece | ✅ Yes |
-| Roll a third 6 in a row | ❌ No: you lose your turn |
-| Normal move (no 6, no capture) | ❌ No: turn ends |
-| No piece can move | Turn passes on its own (a 6 still gives another roll) |
+**Standard room.** A piece leaves only on a 6 and lands on step 1.
 
+**Free Exit.** Any roll opens the Starting Area. The piece lands on the step
+shown by the roll:
+
+```text
+Roll 1 -> step 1
+Roll 2 -> step 2
+Roll 5 -> step 5
+Roll 6 -> step 6
+```
+
+The exit is an ordinary move from step 0:
+
+- The piece fights only the square it lands on.
+- A wall before the landing square blocks the exit. Clash Mode does not change
+  that, because the token buys a landing, not a crossing.
+- A wall exactly on the landing square can be attacked in Clash Mode. The
+  attempt still requires an armed Wall Breaker token.
+- A same-squad stack on a protected star does not block the exit, because it is
+  not a wall under the standard rules.
+- A 6 still earns its bonus roll.
+
+Free Exit does not change the three-six rule, the exact home entry, or the
+capture rule.
 
 ---
+
+## 12. Game Animations
+
+Game Animations is a presentation rule. It changes what the client shows, not
+who wins.
+
+| Setting | Capture | Clash | Goal |
+| --- | --- | --- | --- |
+| On | Attack flash card | Attack, jail, and wall scenes | Goal confetti or ramp card |
+| Off | Text-only result | Text-only result | Text-only result |
+
+The engine resolves the same move, the same capture, and the same clash in both
+settings. Turning animations off only shortens the result card.
+
 ---
 
+## 13. Quick reference
 
-## 12. Quick Reference
+### 13.1 Core rules
 
 | Rule | Summary |
-|------|---------|
-| Goal | Get all 4 pieces to the Home Triangle first |
-| Track | 52 main-track spaces + 5-space home column = 57 steps |
-| Leaving Prison | Roll a 6 |
-| Three 6s in a row | You lose your turn |
-| Capture | Land on an opponent (main track, not a star) → they go home, you roll again |
-| Blockade | 2+ of your pieces on one track square → opponents can't pass or land |
-| Star spaces | Positions 1, 9, 14, 22, 27, 35, 40, 48: safe, shareable, no blockades |
-| Home column | Only your color: safe from capture |
-| Home triangle | Exact roll needed to enter |
+| --- | --- |
+| Objective | Move all four pieces to step 57 before any other squad |
+| Route | 51 track steps + 5 home-lane steps + 1 Home Triangle step = 57 |
+| Turn order | Blue, red, green, yellow; skip colours with no player |
+| Entering the track | Roll a 6; the piece lands on step 1 |
+| Consecutive sixes | First and second earn a bonus roll; a third ends the turn |
+| Capture | Land exactly on an attackable square; its defenders return to step 0 |
+| Capture bonus | A won capture earns one bonus roll |
+| Star space | Safe from capture; different squads may share |
+| Blockade | Two or more same-squad pieces on one unprotected main-track square block opponents |
+| Home lane | Only the owning squad may enter; no capture inside |
+| Home Triangle | Exact roll required; a piece there never moves again |
+| No legal move | The turn passes; a 6 still earns its bonus roll |
+
+### 13.2 Bonus rolls
+
+| Situation | Another roll? |
+| --- | --- |
+| Roll a 6 (first or second in a row) | Yes |
+| Win a capture | Yes |
+| Break a wall | Yes |
+| Roll a third 6 in a row | No; the turn ends |
+| Lose a clash as the attacker | No; the turn ends |
+| Ordinary move without a 6 or capture | No; the turn ends |
+| No legal move, and the roll was not a 6 | No; the turn passes |
+| No legal move, and the roll was a 6 | Yes |
+
+### 13.3 Room mutation summary
+
+| Mutation | What changes | What does not change |
+| --- | --- | --- |
+| Clash Mode | A capture becomes a letter race | Movement, home entry, bonus-roll rules |
+| No Safe Zones | Stars no longer protect any piece, stacked pieces included | Home-lane and Home Triangle safety |
+| Free Exit | Any roll may leave the Starting Area | Exact home entry, three-six rule |
+| Multi-Spectrum Hop | The clash letter changes once or twice | The rest of the clash |
+| Wall Breaker | A token allows an attack on a wall | The need for an exact landing |
+| Game Animations | The result presentation | Every rule and outcome |

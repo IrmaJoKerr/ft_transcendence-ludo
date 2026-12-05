@@ -14,6 +14,9 @@ export type PieceRole =
   | 'pop'
   | 'ink'
   | 'cream'
+  // The 1970s red squad's anodised faceplate. A separate role, not a recoloured
+  // `cream`: the 80s set still uses cream for faces and highlights.
+  | 'gold'
   | 'white'
   // The 80s set's one face paint. Hue-independent, like the creams: a face is a
   //  face on every seat, and the four teams are four characters, not four hues.
@@ -28,7 +31,7 @@ export type PieceRole =
 type Paint = PieceRole | 'none';
 type Linecap = 'butt' | 'round';
 // One part of the figure. Five shapes rather than one path string, because the source is
-// rect/circle/ellipse/line/path and both renderers have a native call for each — a rotated ellipse
+// rect/circle/ellipse/line/path and both renderers have a native call for each: a rotated ellipse
 // baked into path arcs by hand is where a port like this goes wrong silently.
 export type PiecePart =
   | {

@@ -1,60 +1,88 @@
+import type { ComponentType } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { retroAudio } from '../../utils/audio';
 import { CyberModal } from '../CyberModal';
-import { RulesBoardPages } from './RulesBoardPages';
-import { RulesIntroPages } from './RulesIntroPages';
-import { RulesModePages } from './RulesModePages';
-import { LAST_RULES_PAGE, RULES_PAGE_TAB_KEYS } from './rulesPageData';
+import { RulesBlockadePage, RulesHomePage, RulesStarPage } from './RulesBoardPages';
+import { RulesCapturePage, RulesObjectivePage, RulesSixPage } from './RulesIntroPages';
+import {
+  RulesClashPage,
+  RulesFreeExitPage,
+  RulesNoSafePage,
+  RulesWallBreakerPage,
+} from './RulesModePages';
 
 interface GameRulesModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+interface RulesPageDefinition {
+  id: string;
+  tabKey: string;
+  Component: ComponentType;
+}
+
+// The deck's single ordering source. Reordering this list reorders the tab strip and
+// NEXT PAGE; each page keeps its copy and diagram attached to its semantic ID.
+const RULES_PAGES = [
+  { id: 'objective', tabKey: 'gameExtra.rulesTabObjective', Component: RulesObjectivePage },
+  { id: 'home', tabKey: 'gameExtra.rulesTabHome', Component: RulesHomePage },
+  { id: 'six', tabKey: 'gameExtra.rulesTabSix', Component: RulesSixPage },
+  { id: 'star', tabKey: 'gameExtra.rulesTabStar', Component: RulesStarPage },
+  { id: 'capture', tabKey: 'gameExtra.rulesTabCapture', Component: RulesCapturePage },
+  { id: 'blockade', tabKey: 'gameExtra.rulesTabBlockade', Component: RulesBlockadePage },
+  { id: 'clash', tabKey: 'gameExtra.rulesTabClash', Component: RulesClashPage },
+  { id: 'wallBreaker', tabKey: 'gameExtra.rulesTabWallBreaker', Component: RulesWallBreakerPage },
+  { id: 'freeExit', tabKey: 'gameExtra.rulesTabFreeExit', Component: RulesFreeExitPage },
+  { id: 'noSafeZones', tabKey: 'gameExtra.rulesTabNoSafeZones', Component: RulesNoSafePage },
+] as const satisfies readonly RulesPageDefinition[];
+
+type RulesPageId = (typeof RULES_PAGES)[number]['id'];
+
+const FIRST_RULES_PAGE_ID: RulesPageId = RULES_PAGES[0].id;
+const LAST_RULES_PAGE = RULES_PAGES.length - 1;
+
 // The arena's rules: ten pages, one modal, two mount points.
 export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
   const { t } = useTranslation();
-  const [rulesPage, setRulesPage] = useState(0);
+  const [activePageId, setActivePageId] = useState<RulesPageId>(FIRST_RULES_PAGE_ID);
+
+  const activePageIndex = RULES_PAGES.findIndex(({ id }) => id === activePageId);
+  const activePage = RULES_PAGES[activePageIndex] ?? RULES_PAGES[0];
+  const Page = activePage.Component;
+  const isLastPage = activePageIndex === LAST_RULES_PAGE;
 
   // A fresh open starts at the objective, whoever pressed the button.
   const closeModal = () => {
-    setRulesPage(0);
+    setActivePageId(FIRST_RULES_PAGE_ID);
     onClose();
   };
 
-  const pages =
-    rulesPage <= 2 ? (
-      <RulesIntroPages page={rulesPage} />
-    ) : rulesPage <= 5 ? (
-      <RulesBoardPages page={rulesPage} />
-    ) : (
-      <RulesModePages page={rulesPage} />
-    );
-
   return (
+    // The deck is read, not glanced at: no random full-panel glitch over the pages.
     <CyberModal
       isOpen={isOpen}
       title={t('gameExtra.rulesModalTitle')}
       versionTag={t('gameExtra.rulesVersionTag')}
       cancelLabel={t('common.close')}
-      proceedLabel={
-        rulesPage < LAST_RULES_PAGE ? t('gameExtra.nextPageBtn') : t('gameExtra.backToFirstPageBtn')
-      }
+      proceedLabel={isLastPage ? t('gameExtra.backToFirstPageBtn') : t('gameExtra.nextPageBtn')}
       cancelShortcut="ESC"
-      proceedShortcut={rulesPage < LAST_RULES_PAGE ? '→' : '↩'}
+      proceedShortcut={isLastPage ? '↩' : '→'}
       closeOnProceed={false}
+      glitch={false}
       panelStyle={{ width: 'min(1200px, calc(100vw - 3rem))' }}
       onCancel={closeModal}
       onProceed={() => {
         retroAudio.playUiBeep(700, 0.05);
-        setRulesPage((p) => (p < LAST_RULES_PAGE ? p + 1 : 0));
+        const nextPage = RULES_PAGES[activePageIndex + 1] ?? RULES_PAGES[0];
+        setActivePageId(nextPage.id);
       }}
       message={
         <div
           // A new key per page remounts this column, which is what returns the scroll
           // to the top on every page turn; nothing else here depends on identity.
-          key={rulesPage}
+          key={activePage.id}
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -82,13 +110,13 @@ export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
               paddingBottom: 10,
             }}
           >
-            {RULES_PAGE_TAB_KEYS.map((key, id) => (
+            {RULES_PAGES.map(({ id, tabKey }) => (
               <button
-                key={key}
+                key={id}
                 type="button"
                 onClick={() => {
                   retroAudio.playUiBeep(520, 0.04);
-                  setRulesPage(id);
+                  setActivePageId(id);
                 }}
                 style={{
                   flex: '0 0 auto',
@@ -97,28 +125,28 @@ export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
                   fontFamily: 'var(--font-mono)',
                   fontWeight: 'bold',
                   background:
-                    rulesPage === id
+                    id === activePageId
                       ? 'rgb(var(--accent-cyan-rgb) / 0.22)'
                       : 'rgb(var(--ink-rgb) / 0.04)',
                   border:
-                    rulesPage === id
+                    id === activePageId
                       ? '1.5px solid var(--accent-cyan)'
                       : '1px solid rgb(var(--ink-rgb) / 0.1)',
-                  color: rulesPage === id ? 'var(--text-main)' : 'var(--text-muted)',
+                  color: id === activePageId ? 'var(--text-main)' : 'var(--text-muted)',
                   boxShadow:
-                    rulesPage === id ? '0 0 10px rgb(var(--accent-cyan-rgb) / 0.35)' : 'none',
+                    id === activePageId ? '0 0 10px rgb(var(--accent-cyan-rgb) / 0.35)' : 'none',
                   borderRadius: 4,
                   cursor: 'pointer',
                   textAlign: 'center',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {t(key)}
+                {t(tabKey)}
               </button>
             ))}
           </div>
 
-          {pages}
+          <Page />
         </div>
       }
     />

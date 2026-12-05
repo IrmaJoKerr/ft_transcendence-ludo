@@ -109,6 +109,7 @@ export function applyEvent(
     case 'game_joined':
     case 'state_update': {
       const s = event as unknown as Partial<GameState> & { type: string };
+      const joined = event.type === 'game_joined';
       let players = s.players ?? state.players;
       if (s.status === 'waiting' || (!s.status && state.status === 'waiting')) {
         // In waiting room, each user can only occupy ONE active seat.
@@ -127,6 +128,21 @@ export function applyEvent(
           })
           .reverse();
       }
+      const nextClash = s.clash
+        ? {
+            ...s.clash,
+            // The key-shift schedule rides the state, but its clock offset does not: only a `clash_start`
+            // frame carries `serverNow`. A rebuild of the SAME clash keeps the offset the frame gave it; a
+            // different clash starts at 0 (the device clock), which is how every other deadline already reads.
+            serverOffset:
+              state.clash?.startedAt === s.clash.startedAt ? (state.clash.serverOffset ?? 0) : 0,
+          }
+        : // A join snapshot is authoritative: no clash means none. A plain `state_update`
+          // cannot clear it here, because the engine deletes `state.clash` BEFORE it emits the
+          // `clash_result` card, and the overlay still has to draw that card.
+          joined
+          ? null
+          : state.clash;
       return {
         ...state,
         pieces: s.pieces ?? state.pieces,
@@ -134,27 +150,29 @@ export function applyEvent(
         currentTurn: s.currentTurn ?? state.currentTurn,
         turnPhase: s.turnPhase ?? state.turnPhase,
         status: s.status ?? state.status,
-        legalMoves: s.pendingLegalMoves ?? state.legalMoves,
+        // `pendingLegalMoves` is the engine's authoritative list: absent means "no move is
+        // pending". Falling back to the previous list let a missed/raced frame leave stale
+        // moves behind, which gates ROLL forever (`canRoll` requires an empty list).
+        legalMoves: s.pendingLegalMoves ?? [],
         diceValue: s.pendingDiceValue ?? state.diceValue,
         readyPlayers: s.readyPlayers ?? state.readyPlayers,
         paused: s.paused ?? false,
         pauseTurnOwner: s.pauseTurnOwner ?? undefined,
-        clash: s.clash
-          ? {
-              ...s.clash,
-              // The key-shift schedule rides the state, but its clock offset does not: only a `clash_start`
-              // frame carries `serverNow`. A rebuild of the SAME clash keeps the offset the frame gave it; a
-              // different clash starts at 0 (the device clock), which is how every other deadline already reads.
-              serverOffset:
-                state.clash?.startedAt === s.clash.startedAt ? (state.clash.serverOffset ?? 0) : 0,
-            }
-          : state.clash,
+        clash: nextClash,
+        // A join snapshot is authoritative and keeps a local card only when the SAME
+        // clash is still on it. A plain `state_update` never clears the card: the engine
+        // deletes `state.clash` before it emits `clash_result`, and the overlay draws it.
+        clashResult: joined
+          ? s.clash && state.clash?.startedAt === s.clash.startedAt
+            ? state.clashResult
+            : null
+          : state.clashResult,
         clashMode: s.clashMode ?? state.clashMode,
         clashKeyShift: s.clashKeyShift ?? state.clashKeyShift,
         noSafeZones: s.noSafeZones ?? state.noSafeZones,
         freeExit: s.freeExit ?? state.freeExit,
         captureFx: s.captureFx ?? state.captureFx,
-        resultCardUntil: s.resultCardUntil ?? state.resultCardUntil,
+        resultCardUntil: joined ? s.resultCardUntil : (s.resultCardUntil ?? state.resultCardUntil),
       };
     }
     case 'lobby_update': {
@@ -305,7 +323,7 @@ export function applyEvent(
       };
     case 'clash_card_released':
       // The card keeps its own clock: the overlay's timer ends it at the card's own length (2700 on a
-      // pair, 3600 on a wall and 4000 on a breach — `clashCardMs` in game/timing.ts).
+      // pair, 3600 on a wall and 4000 on a breach: `clashCardMs` in game/timing.ts).
       return {
         ...state,
         resultCardUntil: (event.resultCardUntil as number | undefined) ?? state.resultCardUntil,
@@ -387,7 +405,10 @@ function applyMove(state: GameViewState, move: MoveResult, held?: PlayerColor): 
   const players = state.players.map((p) => {
     if (p.color === move.color) {
       const inGoal = pieces.filter((pc) => pc.color === move.color && pc.isInGoal).length;
-      return { ...p, piecesInGoal: inGoal };
+      // The move carries the face it was played on. A remote move can be applied
+      // BEFORE its delayed `dice_rolled` lands (and that landing is then suppressed),
+      // so the roster's last-roll die is written here as well as by the roll reducer.
+      return { ...p, piecesInGoal: inGoal, lastRoll: move.diceValue };
     }
     return p;
   });

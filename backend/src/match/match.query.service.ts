@@ -44,7 +44,7 @@ export type RoomSnapshotRow = {
   started: boolean;
 };
 
-// One row of `rooms:list` — the payload the lobby renders.
+// One `rooms:list` row: the payload the lobby renders.
 export type LobbyRoom = {
   id: string;
   roomCode: string;
@@ -65,7 +65,7 @@ export type LobbyRoom = {
   captureFx: boolean;
 };
 
-// One row of `rooms:mine` — the rejoin banner and "has an active game".
+// One `rooms:mine` row: the rejoin banner and "has an active game".
 export type MyRoom = {
   id: string;
   roomCode: string | null;
@@ -282,13 +282,9 @@ export class MatchQueryService {
     return myRoomsFor(await this.snapshot(), userId);
   }
 
-  // The caller's own result for a room they can no longer join (M1). A dropped client
-  // cannot be handed a card: its socket is gone when the room ends, so the database is
-  // the only authority for a match that finished while it was away. Three answers,
-  // and the client acts on each differently:
-  // - `finished`: the row is there. The client renders it and never re-emits join_game.
-  // - `pending`: no row, but the room is still live for the others. Leave the socket be.
-  // - `unknown`: no row and no room. Nothing to show beyond the card it already has.
+  // The caller's own result for a room they can no longer join. A dropped client cannot
+  // receive a card, so the database decides: `finished` has a row, `pending` is still
+  // live for others, and `unknown` has neither.
   async seatResult(gameId: string, userId: string) {
     if (!gameId) return { state: 'unknown' as const, row: null };
     const row = await this.prisma.db.matchHistory.findFirst({

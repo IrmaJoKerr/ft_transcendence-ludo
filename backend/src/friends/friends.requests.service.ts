@@ -82,7 +82,7 @@ export class FriendsRequestsService {
       });
       await this.access.notifyFriendRequest(targetUserId, userId, created.id);
       // Both sides: the target gets `pending-in`, the sender's other tabs get
-      // `pending-out` (D2 — the actor is a recipient too, with no special case).
+      // `pending-out` (D2: the actor is a recipient too, with no special case).
       void this.events.publishPair(userId, targetUserId);
       return created;
     }
@@ -303,12 +303,9 @@ export class FriendsRequestsService {
     return { ok: true };
   }
 
-  // Accepted friends of a user (optionally looked up by username instead of
-  // the caller) with presence status. Used by GET /api/friends.
-  //
-  // A block between the caller and a named target is a 403, not a silent fall
-  // back to the caller's own list: the profile page skips this read when
-  // `visibility !== 'full'`, and the 403 is what stops a deep link.
+  // Accepted friends of a user, optionally looked up by username, with presence status.
+  // Used by GET /api/friends. A block between the caller and a named target is a 403,
+  // not a silent fall back to the caller's own list.
   async getFriends(userId: string, targetUsername?: string) {
     let effectiveUserId = userId;
     if (targetUsername) {

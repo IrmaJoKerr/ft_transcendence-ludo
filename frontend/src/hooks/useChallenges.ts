@@ -1,4 +1,4 @@
-// The two acts, one module — the friends page's button, the lobby's name card and the waiting
+// The two acts, one module: the friends page's button, the lobby's name card and the waiting
 // room's INVITE COMMS panel all call this, and 19.6 split what they post in two.
 
 import { useCallback, useEffect, useState } from 'react';

@@ -20,10 +20,9 @@ function isBotMatchSeat(matchData: Record<string, string>, color: PlayerColor): 
   return matchData[`player${slot}_isBot`] === 'true';
 }
 
-// The four personality numbers the backend rolled for one bot seat, read back out
-// of the room hash. A field that is absent or unreadable stays absent, so the engine
-// falls back to its baseline: a room created before the profile existed plays the
-// standard bot rather than refusing to seat it.
+// The four personality numbers the backend rolled for one bot seat, read back out of the
+// room hash. A missing or unreadable field stays absent, so an old room falls back to the
+// baseline bot instead of refusing to seat it.
 function botProfileOfMatch(
   matchData: Record<string, string>,
   slot: number,
@@ -139,10 +138,9 @@ export class JoinManager {
           const seatColors: PlayerColor[] = matchData.seatColors
             ? (matchData.seatColors.split(',') as PlayerColor[])
             : SLOT_COLORS.slice(0, playerCount);
-          // The room rules travel with the match hash instead of being hardcoded: the
-          // move gate checks clashMode, the star checks noSafeZones, a prison exit
-          // checks freeExit and a clash reads the key-shift count. Only a literal
-          // 'true' turns a rule on; the shift is clamped, and 0 unless clash is on.
+          // The room rules travel with the match hash instead of being hardcoded: the move
+          // gate reads clashMode, the star reads noSafeZones, a prison exit reads freeExit
+          // and a clash reads the key-shift count. Only a literal 'true' turns a rule on.
           await this.store.createGame(
             effectiveGameId,
             matchData.clashEnabled === 'true',
@@ -316,10 +314,9 @@ export class JoinManager {
   // a ready-check quorum. PvE registers its bot seats here; hotseat waits
   // for every local seat to join before flipping the game active.
   private async autoStartIfReady(gameId: string, matchData: Record<string, string>): Promise<void> {
-    // PvP is ready-gated and always has been: a room starts only when every active
-    // seat has pressed START (`player_ready`). PvE and hotseat have no remote second
-    // player to wait on, which is the only reason this auto-path exists; the guard
-    // keeps a future caller from starting a PvP room behind the gate's back.
+    // PvP is ready-gated: a room starts only when every active seat has pressed START.
+    // PvE and hotseat have no remote second player, which is why this auto-path exists;
+    // this guard keeps a PvP room from starting behind the gate's back.
     if (matchData.gameType === 'PVP') return;
 
     const state = await this.store.loadGameState(gameId);
@@ -329,11 +326,9 @@ export class JoinManager {
     if (state.status === 'active') return;
 
     if (matchData.gameType === 'PVE') {
-      // Every slot, slot 1 included. The host sits at *their colour's* slot now, so
-      // with a non-blue host slot 1 is an ordinary bot seat; starting this loop at 2
-      // was the old "blue is the host" assumption and it silently dropped the blue
-      // bot (never active, no bot instance, so the quadrant never played). Slots
-      // beyond `playerCount` have no id and are skipped by the guard below.
+      // Every slot, slot 1 included. The host sits at their colour's slot, so a non-blue
+      // host makes slot 1 an ordinary bot seat; starting at 2 would silently drop the blue
+      // bot. Slots beyond `playerCount` have no id and are skipped below.
       for (let i = 1; i <= 4; i++) {
         const slotUserId = matchData[`player${i}_id`];
         const slotColor = SLOT_COLORS[i - 1];
@@ -396,9 +391,8 @@ export class JoinManager {
       state.status = 'active';
       await this.store.saveGameState(gameId, state);
       this.engine.emitEvent({ type: 'game_started', gameId });
-      // The gate moved the turn and `game_started` carries no state. The joining
-      // socket is resynced a few lines below (`game_joined`), but that ordering is an
-      // accident of this handler, not a contract: the frame makes the opener right
+      // The gate moved the turn and `game_started` carries no state. The joining socket is
+      // resynced below, but that order is not a contract: this frame makes the opener right
       // whichever way a room reaches ACTIVE.
       this.engine.emitEvent({ type: 'state_update', gameId, state });
     }

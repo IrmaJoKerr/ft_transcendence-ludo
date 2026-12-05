@@ -78,12 +78,9 @@ export function botSeatColors(matchData: Record<string, string>): Set<string> {
   return bots;
 }
 
-// The seat colour for each user id in the room hash, keyed for the transcript's
-// `senderId`. The hash stores `player<N>_id` and `player<N>_color` side by side, and
-// the colour is uppercased to the semantic name the profile stores. An empty slot has
-// no id and is skipped; a slot with an id but no colour takes its positional fallback,
-// exactly as the participant snapshot does. Bots are harmless here: they have no chat
-// lines, so no stamp is ever read for them.
+// The seat colour for each user id in the room hash, keyed for the transcript. The
+// colour is uppercased; an empty slot is skipped, and a missing colour takes its
+// positional fallback. Bots have no chat lines, so no stamp is read for them.
 export function seatColorsByUserId(matchData: Record<string, string>): Map<string, string> {
   const colors = new Map<string, string>();
   SLOT_COLORS.forEach((fallback, index) => {
@@ -101,14 +98,9 @@ export function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
 }
 
-// The room's seats as the match row keeps them. The `match:*` hash is the only
-// place a bot seat still exists by the time a match ends (the engine reports human
-// seats only), so the snapshot is built from the hash and the reported ranks. A
-// seat whose account cannot be loaded writes no row, so it is not in the snapshot
-// either; an empty slot is skipped. `abandonedColors` names the seats whose own
-// row says ABANDONED: the completing report carries the seats still playing, and
-// the rows already written carry the ones that left, so the card can tell a seat
-// that dropped from a seat that lost.
+// The room's seats as the match row keeps them. The `match:*` hash is the only place a
+// bot seat still exists at match end, so the snapshot uses the hash and the reported
+// ranks. A seat with no account writes no row; `abandonedColors` marks seats that dropped.
 export function seatSnapshot(
   matchData: Record<string, string>,
   ranksByColor: Map<string, number>,
@@ -158,10 +150,9 @@ export function seatSnapshot(
   return seats.sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
 }
 
-// The transcript ONE seat's row keeps (M3): the room's lines in the order they were
-// spoken, cut at the ledger so a row never carries a line that seat was not shown.
-// A seat's own lines and every system line survive whatever the pairs say, and
-// `null` means the room had no channel or never spoke, which leaves the column null.
+// The transcript one seat's row keeps (M3): the room's lines in spoken order, cut at the
+// ledger so a row never carries a line that seat was not shown. A seat's own lines and
+// system lines always survive; `null` means the room had no channel or never spoke.
 export function chatForSeat(
   chat: GameChatPayload | undefined,
   blocks: GameChatBlock[] | undefined,
@@ -211,12 +202,9 @@ export function chatColumns(
   return { chat: projected.lines, chatTruncated: projected.truncated };
 }
 
-// The engine's own view of a room, read straight from `game:<id>` (`state` holds
-// the JSON). `null` means the key is genuinely gone or unreadable, which is the
-// one case the R21 guard falls through instead of refusing. The reader is the
-// third of its kind beside seat-finalization.ts, in the same shape and for the
-// same reason: the hash and the state disagree, and the state is the authority
-// for what the engine did.
+// The engine's own view of a room, read straight from `game:<id>` (`state` holds JSON).
+// `null` means the key is gone or unreadable, the one case the R21 guard lets through:
+// the hash and state can disagree, and the state is the authority.
 export interface EngineRoomState {
   status?: string;
   players?: Array<{ color?: string; status?: string }>;

@@ -24,7 +24,7 @@ export class FriendshipAccess {
   ) {}
 
   // Load the single unordered pair row shared by two users, if any.
-  async findPair(a: string, b: string) {
+  findPair(a: string, b: string) {
     return this.prisma.db.friendship.findUnique({ where: { pairKey: pairKey(a, b) } });
   }
 

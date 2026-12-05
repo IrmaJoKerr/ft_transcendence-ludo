@@ -35,19 +35,13 @@ return left
 `;
 
 // --- Lobby invalidation: mirrored from backend/src/common/channels.ts ---
-// Every write to a match:* hash below can change the lobby list or somebody's
-// rejoin banner, so it publishes here. The backend's broadcaster answers by
-// re-reading one snapshot and diffing it per viewer, so the message carries no
-// payload; a missed publish is repaired by its 30 s tick.
+// Every write to a match:* hash publishes here. The backend re-reads and diffs, and a
+// missed publish is repaired by its 30 s tick.
 const ROOMS_CHANGED_CHANNEL = 'rooms:changed';
 
-// A live room survives a redeploy, so a state written before the Wall Breaker
-// fields existed can load mid-game. Every one of them feeds arithmetic, where
-// undefined becomes NaN, so normalize them here, at the only read path. Zero means
-// no token / no tally.
-// One legacy-state default: a game state written before the key-shift mutator
-// existed has no count at all, and the engine must read it as the standard room
-// rather than an undefined that silently compares unequal to every schedule.
+// A live room survives a redeploy, so a state written before the Wall Breaker fields
+// existed can load mid-game. Normalize them here, at the only read path, because
+// undefined becomes NaN; a missing key-shift reads as the standard room, not undefined.
 function withWallBreakerDefaults(state: GameState): GameState {
   for (const player of state.players) {
     if (player.wallBreakerTokens === undefined) player.wallBreakerTokens = 0;
@@ -123,11 +117,9 @@ export class RedisGameStore {
     return { has: data.has === '1', style: data.style || undefined };
   }
 
-  // Create a new game, all 16 pieces in prison. Only `activeColors` seats get
-  // PlayerMeta entries, one per chosen colour and in the persisted order — that
-  // list is seat identity (a skipped corner stays skipped), not the rotation,
-  // which is colour order. The room rules are frozen here: clash off, free
-  // exit off, stars protecting. The lobby can change them only while WAITING.
+  // Create a new game, all 16 pieces in prison. Only `activeColors` seats get PlayerMeta
+  // entries, in the persisted order: that list is seat identity, not rotation. The room
+  // rules are frozen here; the lobby can change them only while WAITING.
   async createGame(
     gameId: string,
     clashMode = false,
@@ -154,10 +146,9 @@ export class RedisGameStore {
     const players: PlayerMeta[] = activeColors.map((color) => ({
       color,
       status: 'inactive',
-      // A placeholder only: the join path writes the real `username`/`displayName`
-      // for whichever seat connects (bots included). No seat is special here any
-      // more, so blue gets the same label as the other three: the host owns the
-      // corner they picked when the room was created, which is not always blue.
+      // A placeholder only: the join path writes the real `username`/`displayName` for
+      // whichever seat connects (bots included). No seat is special; the host owns the
+      // corner they picked, which is not always blue.
       username: color.charAt(0).toUpperCase() + color.slice(1),
       isBot: false,
       isConnected: false,
@@ -192,10 +183,8 @@ export class RedisGameStore {
       pieces,
       players,
       // A placeholder until the start gate writes the real first mover
-      // (firstActiveColor, colour order): the room is still `waiting` here, and a
-      // game cannot start before every seat has joined. Same rule as the gate, so a
-      // waiting room never advertises a colour that will not open: `activeColors` is
-      // seat identity (claim order), and a seat index never decides who moves first.
+      // (`firstActiveColor`, colour order). `activeColors` is seat identity, so a seat
+      // index never decides who moves first.
       currentTurn: COLORS.find((c) => activeColors.includes(c)) ?? 'blue',
       consecutiveSixes: 0,
       moveCounter: 0,
@@ -229,10 +218,8 @@ export class RedisGameStore {
   }
 
   // --- the room channel (M3) ---------------------------------------------------
-  // Its two keys are the room's own, beside `game:<id>`: one list and one counter,
-  // each with the state's own `GAME_STATE_TTL_S` life, so chat volume can never evict
-  // live state and an idle room's transcript lapses with the room that wrote it. No
-  // publish: the fan-out is the engine's own room emit.
+  // Its keys live beside `game:<id>` with the state's own TTL, so chat volume cannot evict
+  // live state and an idle room's transcript lapses with the room. The engine fans it out.
   async nextChatSeq(gameId: string): Promise<number> {
     const key = chatSeqKey(gameId);
     const seq = await this.client.incr(key);
@@ -388,10 +375,9 @@ export class RedisGameStore {
     return matchData?.[this.seatUserField(color)];
   }
 
-  // FREE a non-host seat on abort: delete the slot from the match hash so the room
-  // can hand it to someone else. The host seat is never cleared here: the host is
-  // `hostId`, and their colour's slot is not always slot 1, and the host's own
-  // waiting-room Abort closes the room instead of freeing a corner in it.
+  // FREE a non-host seat on abort: delete the slot so the room can hand it to someone else.
+  // The host seat is never cleared here: the host is `hostId`, their colour is not always
+  // slot 1, and the host's Abort closes the room instead.
   async clearMatchSeat(gameId: string, color: PlayerColor): Promise<void> {
     const data = await this.getMatchData(gameId);
     if (!data) return;

@@ -28,8 +28,8 @@ const H1: HelmetSet = {
   ],
   outside: PODS,
 };
-// H2 INSET FACEPLATE: cream, inset to 28 of the head's 54 units so seat-coloured shell shows at
-// both temples.
+// H2 INSET FACEPLATE: anodised gold, inset to 28 of the head's 54 units so seat-coloured
+// shell shows at both temples.
 const H2: HelmetSet = {
   visor: [
     { kind: 'rect', x: 26, y: 30, w: 10, h: 18, rx: 5, fill: 'lo', stroke: 'ink', strokeW: 2.6 },
@@ -41,11 +41,11 @@ const H2: HelmetSet = {
       w: 28,
       h: 29,
       rx: 13.5,
-      fill: 'cream',
+      fill: 'gold',
       stroke: 'ink',
       strokeW: 2.8,
     },
-    // A wash of the seat hue keeps the cream plate belonging to its own piece.
+    // A wash of the seat hue keeps the gold plate belonging to its own piece.
     { kind: 'rect', x: 38, y: 30.5, w: 24, h: 25, rx: 12, fill: 'base', opacity: 0.14 },
     {
       kind: 'rect',
@@ -101,8 +101,8 @@ const H4: HelmetSet = {
   outside: [],
 };
 // Which design each seat wears. The assignment is the one the wait-room crew, the board and the
-// stills all use: red H2 inset cream faceplate, green H3 Mercury slit, yellow H4 Apollo brow, blue
-// H1 ear pods — so no two seats on a board share a silhouette, even in greyscale.
+// stills all use: red H2 inset gold faceplate, green H3 Mercury slit, yellow H4 Apollo brow, blue
+// H1 ear pods, so no two seats on a board share a silhouette, even in greyscale.
 export const PIECE_HELMET: Record<ColorKey, HelmetSet> = {
   red: H2,
   green: H3,

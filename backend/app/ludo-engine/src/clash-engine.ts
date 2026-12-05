@@ -468,11 +468,9 @@ export class ClashEngine {
         // The round's clash is over; the next round's startClash writes a fresh one
         // with its own keys, countdown and press window.
         delete state.clash;
-        // The card this round draws, then the kick-back animation. An intermediate round
-        // exists only on a wall (a chain is a stack of defenders), and a wall's card is the
-        // scene plus its beat (32.4): 3600, not the 2700 a pair's card gets. The deadline
-        // is `armCardHold`'s to stamp — the card itself for a human, the card plus the
-        // margin for the hotseat card nobody can report — so it is not guessed at here.
+        // The card this round draws, then the kick-back animation. Only a wall has an
+        // intermediate round, and its card is the scene plus a beat (3600, not 2700).
+        // `armCardHold` stamps the deadline; it is not guessed here.
         const cardId = this.cardIdFor(pc.attacker, defenderColor, state.moveCounter);
         this.armCardHold(state, cardId, [pc.attacker, defenderColor], true, CLASH_WALL_RESULT_MS);
         const paused = Boolean(state.paused);
@@ -623,15 +621,13 @@ export class ClashEngine {
       const { log } = applyMoveOutcome(state, result, pc.diceValue, attackerWon);
       delete state.clash;
       delete state.pendingCapture;
-      // Freeze all input while the result card shows (covers human and hotseat;
-      // bots are already frozen by the scheduler's clash-card delay). `armCardHold` stamps
-      // the deadline — the freeze for a card a human sits on, the card's own kind plus the
-      // margin for one nobody can report — and the handshake can only shorten it after.
+      // Freeze all input while the result card shows (human and hotseat; bots are already
+      // frozen by the scheduler). `armCardHold` stamps the deadline, and a receipt can only
+      // shorten it.
       const cardId = this.cardIdFor(pc.attacker, defenderColor, state.moveCounter);
-      // This card's own length, for the one case a receipt cannot cover (see
-      // `armCardHold`). The chain ends here, so it is the last defender beaten on a wall
-      // (the breach), a wall repulsed, or a pair — read the way `clashCardMs` reads it
-      // client-side: `winner === attacker`, a stack of more than one, nothing left.
+      // This card's own length, for the one case a receipt cannot cover (see `armCardHold`).
+      // The chain ends here, so this is the breach, a repulsed wall or a pair; the branch
+      // matches `clashCardMs` on the client.
       const cardMs = !state.captureFx
         ? CLASH_TEXT_ONLY_MS
         : ledger.totalRounds > 1
@@ -700,13 +696,9 @@ export class ClashEngine {
     return `${attacker}-${defender}-${moveCounter}`;
   }
 
-  // Record the result card a client is about to show. `seats` are the two sides of
-  // the clash; their NON-BOT owners, by user id, are the clients that may report.
-  // Hotseat seats have no userId, so the set is empty and the card is timed like a
-  // bot-only one. `cardMs` is the length of the card being drawn (the caller
-  // has the ledger and the outcome, so it reads the same branch `clashCardMs` reads
-  // client-side). A card a human sits on runs to the ceiling and a receipt shortens it;
-  // a card nobody can report (bot against bot, or hotseat) is timed here to its own kind.
+  // Record the result card a client is about to show. `seats` are the clash's two sides;
+  // their non-bot owners may report. Hotseat seats have no userId, so such a card is timed
+  // like a bot-only one. `cardMs` is the length the caller drew.
   private armCardHold(
     state: GameState,
     cardId: string,
@@ -720,23 +712,9 @@ export class ClashEngine {
       if (seat?.isBot) continue;
       if (seat?.userId) users.add(seat.userId);
     }
-    // The deadline is this method's to write, and it is the CARD's, not the audience's: a
-    // mid-chain card is a wall round and is held to the wall card it is (3600), a final one
-    // to the freeze (4200, sized for the longest card there is). A card somebody sits on
-    // keeps that, because nothing may cut what a client actually drew and only that client
-    // knows when it finished.
-    //
-    // A card NOBODY sits on has no receipt to shorten it — `holdCard` returns before it can
-    // arrive — so it used to pay the ceiling whole: 1500 ms past a pair card's last frame,
-    // 3000 past a text-only one. The ceiling is the wrong theory twice now that it is sized
-    // for a breach (32.4): the card nobody watches is the one that must be cut, so it is
-    // timed to its own kind plus the same margin a receipt would have sent — 2900 plain,
-    // 3800 wall, 4200 breach, 1600 text-only (`clashCardMs(kind) + CARD_HOLD_MARGIN_MS`).
-    //
-    // Assigned, not `Math.min`ed against whatever the state carried: the previous round of
-    // a chain leaves its expired deadline behind, and keeping the smaller number would pin
-    // this card's deadline in the past. `holdCard` is the one place a deadline is only ever
-    // shortened, and it runs after this.
+    // The deadline belongs to the card, not the audience: a wall round gets 3600 and a
+    // final card 4200 unless somebody sits on it. A card nobody can report is cut to its
+    // own kind plus CARD_HOLD_MARGIN_MS; assign it, never `min` with a stale deadline.
     const until =
       users.size === 0
         ? cardMs + CARD_HOLD_MARGIN_MS
@@ -760,10 +738,9 @@ export class ClashEngine {
       // A stale or unknown card (an old round, a resolved game, a crafted id) is
       // dropped silently: the ceiling is still doing its job.
       if (hold?.id !== cardId) return;
-      // A HOTSEAT card has no user ids: join-manager leaves them undefined for local
-      // seats, so there is nobody to authorise. Such a card is timed by `armCardHold` to
-      // its own kind and ignores receipts; without this guard every local receipt threw
-      // and logged.
+      // A HOTSEAT card has no user ids: join-manager leaves them undefined for local seats,
+      // so nobody can authorise a receipt. `armCardHold` times it by kind; this guard stops
+      // local receipts throwing and logging.
       if (hold.users.size === 0) return;
       if (!hold.users.has(userId)) throw new Error('Not a participant of this clash');
       hold.ready.add(userId);
@@ -793,10 +770,8 @@ export class ClashEngine {
   }
 
   // Drop everything this engine holds for a game: the card handshake and both timer maps.
-  // Called when the room goes (`cleanupGame`). The handshake is the one that leaks without
-  // it: an entry is only deleted when every participant reports, and a hotseat or bot card
-  // has no participant to report, so each local card left its user and ready sets behind on
-  // the singleton for the life of the process — one per game, outliving its room (32.8).
+  // Called when the room goes. Without it, a hotseat or bot card leaves its sets on the
+  // singleton for the life of the process, outliving its room.
   forget(gameId: string): void {
     const clash = this.clashTimers.get(gameId);
     if (clash) clearTimeout(clash);
@@ -853,17 +828,9 @@ export class ClashEngine {
     });
   }
 
-  // Bot mashing at a fitted human pace. `pace` is the profile — 38 presses on
-  // fast, 33 on casual — and botPressTimes owns the whole shape (the profile's
-  // constant reaction pause, the opening ramp, jitter as the mash tempo, one
-  // stumble, one re-read per letter switch), so the COUNT is what the profile says
-  // rather than a side effect of an interval. `armedRound` keeps a previous round's
-  // presser out of the next. `startAt` anchors the schedule to the press window's
-  // real opening, and each timer targets an absolute time on that anchor, so a late
-  // hop shortens the next wait instead of pushing the rest of the schedule out of
-  // the window. `rng` is the clash's own generator, so the pacing replays with the
-  // round, and `switches` is what the key-shift mutator adds: the instants and the
-  // extension, out of which the bot pays its re-reads.
+  // Bot key presses at a fitted human pace. `pace` sets the press count (38 fast, 33 casual);
+  // `botPressTimes` owns the shape from its reaction pause to its re-reads. `armedRound`
+  // keeps the previous round out, and each timer is anchored to the window's real opening.
   private simulateBotPressers(
     gameId: string,
     botColor: PlayerColor,
@@ -888,11 +855,9 @@ export class ClashEngine {
             if ((cur.clash.round ?? 1) !== armedRound) return; // a later round
             if (Date.now() >= cur.clash.pressDeadline) return; // timeout handles it
 
-            // No lock here: this chain is armed from inside the lock and
-            // recordClashPress would re-enter it and deadlock. The single chain
-            // plus the press cap make the counting idempotent. This call also
-            // bypasses CLASH_PRESS_CAP_MS (the cap lives in ClashManager), which is
-            // why the fast base is 128 and not something under it.
+            // No lock here: this chain is armed from inside the lock, so re-entering would
+            // deadlock. The single chain and the press cap make the count idempotent. This
+            // bypasses CLASH_PRESS_CAP_MS, which is why fast base is 128.
             const count = await this.store.recordClashPress(gameId, botColor);
             // Broadcast so every client's bars advance live (the store does not
             // publish; human presses get there via ClashManager).

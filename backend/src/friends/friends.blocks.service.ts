@@ -43,8 +43,8 @@ export class FriendsBlocksService {
           user2Status: 'none',
         },
       });
-      // A block created out of nothing still hides whatever the other side had
-      // (a pending request, or nothing at all) — both lists update live.
+      // A block created from nothing still hides anything the other side had, including
+      // a pending request, and both lists update live.
       void this.events.publishPair(userId, targetUserId);
       // And the room list moves with it: a room holding either side stops being a
       // row for the other, so the block needs no reload (queue item 3).

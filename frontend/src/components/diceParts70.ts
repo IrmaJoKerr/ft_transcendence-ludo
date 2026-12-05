@@ -5,8 +5,8 @@
 // A paint slot: one of the die's tokens by role, or `none` for a stroke-only shape.
 export type DicePaint = 'hi' | 'edge' | 'pip' | 'pipShade' | 'pipAlt' | 'none';
 
-// One shape of the face. Two kinds are enough for both eras — discs and rounded
-// rectangles — and the flat list is painted in array order, so a part later in the list
+// One shape of the face. Two kinds are enough for both eras: discs and rounded
+// rectangles, and the flat list is painted in array order, so a part later in the list
 // covers the one before it.
 export type DicePart =
   | {
@@ -67,7 +67,7 @@ function moldedPip(cx: number, cy: number, paint: DicePaint): DicePart[] {
 }
 
 // The 70s face: a cream body with a molded bevel, a well sunk into it, and one pip per lit cell.
-// Faces 4 and 6 take the era's teal instead of its ink — the one place a die of this period is
+// Faces 4 and 6 take the era's teal instead of its ink: the one place a die of this period is
 // ever two-coloured, and the reason `--dice-pip-alt` exists.
 export function diceFace70(value: number, cells: readonly number[]): DicePart[] {
   const paint: DicePaint = value === 4 || value === 6 ? 'pipAlt' : 'pip';

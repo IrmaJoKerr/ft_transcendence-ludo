@@ -18,10 +18,9 @@ export function createRedisClient(label = 'Redis'): Redis {
   return client;
 }
 
-// Nest calls `onModuleDestroy` on every provider instance in the module, so this
-// closes the connection the factory above opened. A factory provider has no
-// lifecycle of its own; this class supplies the one the old `onModuleDestroy`
-// methods had.
+// Nest calls `onModuleDestroy` on each provider instance in the module, so this closes
+// the Redis connection opened by the factory above. A factory provider has no lifecycle
+// of its own; this class supplies the teardown.
 @Injectable()
 export class RedisClientLifecycle implements OnModuleDestroy {
   constructor(@Inject(REDIS_CLIENT) private readonly client: Redis) {}

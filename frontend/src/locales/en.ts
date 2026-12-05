@@ -25,7 +25,8 @@ export const en = {
     AUTH_EMAIL_TAKEN: 'Email already registered. Use a different email',
     AUTH_EMAIL_SEND_FAILED: 'Could not send email: try again later',
     AUTH_INVALID_CREDENTIALS: 'Invalid username, email, or password',
-    AUTH_EMAIL_NOT_VERIFIED: 'Verify your email address before signing in. Open the link we sent you when you signed up.',
+    AUTH_EMAIL_NOT_VERIFIED:
+      'Verify your email address before signing in. Open the link we sent you when you signed up.',
     AUTH_RESET_LINK_INVALID: 'This reset link is invalid or has expired',
     AUTH_CODE_INVALID: 'Invalid or expired code',
     AUTH_CODE_EXPIRED: 'This code has expired: log in again to get a new one.',
@@ -53,7 +54,8 @@ export const en = {
     FRIEND_INVITE_SELF: 'Cannot invite yourself',
     NOT_FRIENDS_WITH_USER: 'You are not friends with this user',
     CHALLENGE_ALREADY_SENT: 'A challenge to this player is already pending',
-    CHALLENGE_COOLDOWN: 'This player refused a challenge recently. Try again when the window reopens.',
+    CHALLENGE_COOLDOWN:
+      'This player refused a challenge recently. Try again when the window reopens.',
     CHALLENGE_NOT_PENDING: 'That challenge is no longer pending',
     CHALLENGE_COLOR_REQUIRED: 'Pick a corner before challenging',
     FRIEND_INVITE_ROOM_REQUIRED: 'That room invite names no room to join',
@@ -94,7 +96,8 @@ export const en = {
     MATCH_PVP_ONLY_JOIN: 'Only PvP rooms can be joined',
     MATCH_ROOM_FULL: 'Room is full',
     MATCH_NOT_PLAYER: 'You are not a player in this game',
-    MATCH_ALREADY_SEATED: 'You are already seated in a game. Return to it, or click Abort to leave it before creating or joining another.',
+    MATCH_ALREADY_SEATED:
+      'You are already seated in a game. Return to it, or click Abort to leave it before creating or joining another.',
     MATCH_HOST_ONLY: 'Only the host can close the room',
     MATCH_SEAT_EXPIRED: 'Your seat in this game is gone and cannot be reclaimed',
     MATCH_PVP_ONLY_INVITE: 'Only PvP rooms can be invited to',
@@ -104,7 +107,8 @@ export const en = {
     LOBBY_NOT_WAITING: 'The game accepts no colour changes once it has started',
     MODIFIERS_HOST_ONLY: 'Only the host can change the game rules',
     INVALID_COLOR: 'Colour not valid. Only red, yellow, blue, and green.',
-    VALIDATION_USERNAME_FORMAT: 'Username must be 3-20 characters: letters, numbers, underscore only',
+    VALIDATION_USERNAME_FORMAT:
+      'Username must be 3-20 characters: letters, numbers, underscore only',
     VALIDATION_CODE_FORMAT: 'Code must be 6 digits',
     VALIDATION_DISPLAY_NAME_LENGTH: 'Display name must be 1-30 characters',
     VALIDATION_DISPLAY_NAME_CHARS:
@@ -129,7 +133,8 @@ export const en = {
     newBadge: 'NEW',
     enterLobbyTooltip: 'Click or press Spacebar to enter Ludo Lobby',
     pendingRequestsTooltip: 'PENDING FRIEND REQUESTS: {{count}} (CLICK TO REVIEW)',
-    footerLegal: "© 1942-2026 RETRO LUDO '42 // 42KL // ALL RIGHTS RESERVED // WEB AUDIO & CANV-ARCADE",
+    footerLegal:
+      "© 1942-2026 RETRO LUDO '42 // 42KL // ALL RIGHTS RESERVED // WEB AUDIO & CANV-ARCADE",
     greeting: 'Welcome, Squad Leader {{name}}',
   },
   dashboard: {
@@ -153,7 +158,7 @@ export const en = {
     achWorldChampionDesc: 'Reach 15 combat victories',
     achLoveTheMachine: 'Love The Machine',
     achLoveTheMachineDesc: 'Play 3 PvE games in a row (any outcome)',
-    'achft_Transcendence': 'FT Transcendence',
+    achft_Transcendence: 'FT Transcendence',
     achft_TranscendenceDesc: 'Win 10 PvP human matches',
     achUnstoppable: 'Unstoppable',
     achUnstoppableDesc: 'Capture 3 pieces in one game',
@@ -288,7 +293,8 @@ export const en = {
     offerJoin: 'JOIN',
     scanningFrequencies: 'SCANNING FREQUENCIES & LIVE SIGNALS...',
     noMatchingFriends: 'NO OPERATIVES MATCHING "{{query}}".',
-    noFriendsTransmitPrompt: 'NO ALLIED OPERATIVES FOUND. TRANSMIT A FREQUENCY REQUEST ON THE RIGHT!',
+    noFriendsTransmitPrompt:
+      'NO ALLIED OPERATIVES FOUND. TRANSMIT A FREQUENCY REQUEST ON THE RIGHT!',
     challengeBtn: 'CHALLENGE',
     invitingBtnState: 'INVITING...',
     removeComradeBtn: 'REMOVE',
@@ -484,7 +490,7 @@ export const en = {
   // The room's channel (M3). The panel copy; the refusals reuse `chat.error.*`, which
   // is the same four codes the lobby answers with.
   gameChat: {
-        // The room's channel is the private one: only the seats in the room read it and the transcript is
+    // The room's channel is the private one: only the seats in the room read it and the transcript is
     // stored with the match, so its name says so and the lobby's public `chat.title` stays the
     // contrast.
     title: '# ENCRYPTED COMMS',
@@ -508,7 +514,7 @@ export const en = {
     inviteSentShort: 'SENT',
     inviteSent: 'Invite sent.',
     // The head's switch in the room's card: it opens the panel above. A panel's name,
-    // not its state — `aria-pressed` says open or shut. It is shown as the button's
+    // not its state: `aria-pressed` says open or shut. It is shown as the button's
     // caption, uppercased by CSS, so it must read as a label in every language.
     inviteToggle: 'Invite comms',
     // The friends screen's REMOVE confirm. It is the milder of the two row presses, so
@@ -539,7 +545,8 @@ export const en = {
     rejoinBtn: 'Rejoin',
     joinBtn: 'Join',
     fullBtn: 'Full',
-    createRoomWhileActiveError: 'Error: User tried to create a new room while existing room is active',
+    createRoomWhileActiveError:
+      'Error: User tried to create a new room while existing room is active',
     activeGameLockError: 'You already have an active game. Leave it before joining another room',
     activeGameLockTooltip: 'Leave your active game to create or join another',
   },
@@ -606,7 +613,7 @@ export const en = {
     statusSelectPiece: '// SELECT PIECE TO MOVE',
     statusRivalTurn: '// {{name}} TURN...',
     rollDiceBtn: 'ROLL DICE',
-    // Wall Breaker control: arm it, then tap the prison exit. The armed state is
+    // Wall Breaker control: arm it, then tap the Starting Area exit. The armed state is
     // a second label, so the commitment is readable before the tap spends a token.
     wallBreakerBtn: 'WALL BREAKER',
     wallBreakerArmedBtn: 'WALL BREAKER: ARMED',
@@ -625,7 +632,7 @@ export const en = {
     wallBreakerArmedCaption: 'ARMED',
     wallBreakerActionTitle: 'Spend one token: this exit fights the wall the roll lands on',
     wallBreakerActionArmedTitle:
-      'Armed: tap the prison exit to fight the wall, or press again to cancel',
+      'Armed: tap the Starting Area exit to fight the wall, or press again to cancel',
     // Skip: the other way out of the turn an armed wall break is holding.
     skipWallBreakBtn: 'SKIP BREAKING WALL',
     skipWallBreakTitle: 'Skip breaking the wall: keep the token and pass the turn',
@@ -644,10 +651,10 @@ export const en = {
     noSafeZones: 'No Safe Zones',
     noSafeZonesDesc: 'There are no safe zones.',
     freeExit: 'Free Exit',
-    freeExitDesc: 'Any roll leaves prison, not just a 6',
+    freeExitDesc: 'Any roll leaves the Starting Area, not just a 6',
     captureFx: 'Game Animations',
     captureFxDesc: 'Play attack, clash and goal cinematics',
-        // The key-shift mutator. "Letter", not "key": on a tablet there is no key at all and the pad shows
+    // The key-shift mutator. "Letter", not "key": on a tablet there is no key at all and the pad shows
     // letters. The wording says switch/change/bertukar throughout and keeps "flip" for the animation,
     // so the copy survives a change of animation.
     clashKeyShift: 'Clash Multi-Spectrum Hop',
@@ -655,7 +662,7 @@ export const en = {
     clashKeyShiftCount: 'Switches',
     clashKeyShiftWarn: 'LETTER SWITCHING!',
     // Clash QTE
-    clashPressHint: 'Mash your letter to fill the bar — {{seconds}}s to win!',
+    clashPressHint: 'Press your letter repeatedly to fill the bar — {{seconds}}s to win!',
     clashYou: 'YOU',
     clashOver: 'CLASH OVER',
     // Clash CHAINS: an attack on a stacked square is one clash per defender, so
@@ -732,12 +739,16 @@ export const en = {
     resendVerification: 'Resend verification email',
     resendSent: 'Verification email sent.',
     passwordUpdatedNotice: 'Password updated: sign in with your new password.',
-    errorNoVerifiedEmail: 'That provider account has no verified email, so we cannot send login codes.',
-    errorInvalidVerificationLink: 'That verification link is invalid or expired. Sign up again to get a new one.',
-    errorEmailInUseOAuth: 'This email is already being used. Use a different email or log in using the same method you used to create this account.',
+    errorNoVerifiedEmail:
+      'That provider account has no verified email, so we cannot send login codes.',
+    errorInvalidVerificationLink:
+      'That verification link is invalid or expired. Sign up again to get a new one.',
+    errorEmailInUseOAuth:
+      'This email is already being used. Use a different email or log in using the same method you used to create this account.',
     errorAccessDenied: 'Authentication was cancelled or access was denied.',
     errorOAuthFailed: 'Authentication with the provider failed. Please try again.',
-    errorAddEmail2FA: 'Your account has no email yet: add one in Edit Profile before enabling two-factor authentication.',
+    errorAddEmail2FA:
+      'Your account has no email yet: add one in Edit Profile before enabling two-factor authentication.',
     identifierPlaceholder: 'NightRook or you@parlor.gg',
     enteringBtn: 'Entering…',
     orContinueWith: 'OR CONTINUE WITH',
@@ -748,7 +759,8 @@ export const en = {
     checkInboxTag: 'CHECK YOUR INBOX',
     checkInboxTitle: 'Check your inbox',
     verificationSentPrefix: 'We sent a verification link to',
-    verificationSentSuffix: "Open it to activate your seat, then sign in. The link expires in 24 hours.",
+    verificationSentSuffix:
+      'Open it to activate your seat, then sign in. The link expires in 24 hours.',
     doneVerifying: 'Done verifying?',
     signInLink: 'Sign in',
     createSeatTitle: 'Create your seat',
@@ -777,7 +789,8 @@ export const en = {
     rememberedIt: 'Remembered it?',
     backToSignIn: 'Back to sign in',
     resetSentPrefix: 'If',
-    resetSentSuffix: "belongs to an account, we've sent a password reset link. It expires in 1 hour and can be used once.",
+    resetSentSuffix:
+      "belongs to an account, we've sent a password reset link. It expires in 1 hour and can be used once.",
     linkProblemTag: 'LINK PROBLEM',
     invalidLinkTitle: 'Invalid reset link',
     invalidLinkDesc: 'This link is missing its token. Request a new one and try again.',
@@ -822,7 +835,8 @@ export const en = {
     remove: 'Remove',
     save: 'Save',
     saving: 'Saving…',
-    emailChangePending: 'Confirmation email sent: open the link in your new inbox to finish the change.',
+    emailChangePending:
+      'Confirmation email sent: open the link in your new inbox to finish the change.',
     emailChangePendingTo: 'Pending confirmation: {{email}}',
     emailInvalid: 'Enter a valid email address.',
     resend: 'Resend',
@@ -835,13 +849,17 @@ export const en = {
     genericError: 'An error occurred.',
     deleteAccountBtn: 'DELETE ACCOUNT',
     deleteAccountTitle: 'DELETE ACCOUNT',
-    deleteAccountWarning: 'All your data (profile, match history, achievements, and friends) will be permanently deleted. This cannot be undone.',
-    deleteAccountNeedPassword: 'To verify this deletion, you must set a password for your account first.',
+    deleteAccountWarning:
+      'All your data (profile, match history, achievements, and friends) will be permanently deleted. This cannot be undone.',
+    deleteAccountNeedPassword:
+      'To verify this deletion, you must set a password for your account first.',
     deleteAccountSetPasswordLabel: 'Create a password',
-    deleteAccountSetPasswordDesc: 'Your account has no password yet (you signed in with an external provider). Create one now so you can confirm the deletion.',
+    deleteAccountSetPasswordDesc:
+      'Your account has no password yet (you signed in with an external provider). Create one now so you can confirm the deletion.',
     deleteAccountPasswordLabel: 'Enter your password to confirm',
     deleteAccountPasswordPlaceholder: 'Current password',
-    deleteAccountAcknowledge: 'I understand that my account and all data will be permanently deleted.',
+    deleteAccountAcknowledge:
+      'I understand that my account and all data will be permanently deleted.',
     deleteAccountSetPasswordBtn: 'SET PASSWORD & CONTINUE',
     deleteAccountDeleteBtn: 'DELETE PERMANENTLY',
     deleteAccountCancel: 'CANCEL',
@@ -877,7 +895,7 @@ export const en = {
     modeBase: 'BASE GAME',
     noOpenRooms: 'NO OPEN PVP ARENAS FOUND. INITIALIZE AN ARENA AT LEVEL 1',
   },
-    // The two squad pages (34, item 2): four squads a decade, each with the nickname its own drawing
+  // The two squad pages (34, item 2): four squads a decade, each with the nickname its own drawing
   // gives it (`styles/themes/retro70/pieces/`'s four helmets, `styles/themes/retro80/pieces/`'s four characters) and a short bio
   // written in the voice the arena speaks in.
   squadsPage: {
@@ -885,30 +903,30 @@ export const en = {
     subtitle: 'FOUR COLOURS, TWO DECADES: THE CREWS YOU SHARE THE ARENA WITH',
     era70: 'ORBITAL COLONY // 1970s',
     era80: 'NEON CITY // 1980s',
-    nickRed70: 'CREAM PLATE CREW',
+    nickRed70: 'GOLD PLATE CREW',
     nickGreen70: 'MERCURY AERIALS',
-    nickYellow70: 'APOLLO BROW BOYS',
+    nickYellow70: 'APOLLO BROW',
     nickBlue70: 'EAR POD CLUB',
     nickRed80: 'NEON OUTRUN PUNKS',
     nickGreen80: 'GRID NETRUNNERS',
     nickYellow80: 'SYNTHWAVE ARCADE BIKERS',
     nickBlue80: 'CHROME CYBORGS',
     bioRed70:
-      "Red holds the colony's launch rail, and the crew that never stepped off it. The plate is cream because the yard sprays every first helmet in that colour, and every red leader since has kept it: it scuffs, it shows the work, and it is the one helmet you can pick out from the far end of the corridor. They go first, they say so on the approach channel, and they will argue about the route on the way back. They hire out as mercs, and they would rather you knew that before the dice leave your hand.",
+      "Red keeps the colony's launch rail, the countdown clock, and the official optimism. The faceplate is anodised gold because the Public Futures Office wanted a material that photographed well for the colony brochure; it reflects the budget more clearly than the corridor lights. Red enters the board first, announces it on every channel, and files the paperwork afterwards. The retainer is payable in advance, which is the only part of the arrangement the colony calls reliable.",
     bioGreen70:
-      'Green flies the aerials, and the slit across the visor is the one Mercury taught the colony to cut. They are the squad that listens: every channel, every relay, every bot that hums when it should not. A green piece on a star is the safest square on the board, and they will remind you of that while the aerial quietly takes the next corner. Mercs to the last, they sell the warning before they sell the shot.',
+      'Green runs the Mercury aerial array, a communications system the colony prospectus calls fully operational and the crew calls mostly directional. They hear every relay, every private channel, and every bot that hums in a key it was not designed for. A green piece on a star is the safest square on the board, and Green will explain why while quietly taking the next corner. They sell the warning before they sell the move. The invoice is itemised; the warning is not.',
     bioYellow70:
-      'Yellow wears the Apollo brow, the wide plate the first landing crews looked through. Their colour is the colony\'s own warning lamp, so a yellow piece is one you can see coming from three quadrants away — which is the point, and they are not embarrassed by it. They will trade you a safe corridor for a favour and collect two turns later. A merc\'s word is his price, and the brow boys keep both.',
+      "Yellow wears the Apollo brow, a wide faceplate designed for a landing programme that was cancelled before the colony opened. The colony uses their colour for caution lamps, so a yellow piece is visible from three quadrants away. Yellow considers this a feature, especially when the mistake is visible too. They will trade a safe corridor for a favour and collect two turns later, with interest calculated in the colony's favour.",
     bioBlue70:
-      'Blue wears the ear pods, and the club behind them is the oldest listening post on the colony. They hear the dice before they land: which corner is soft, which squad is out of position, which lane you are about to take. Blue plays the long board, gives up a square to hold a corridor, and is entirely comfortable being underestimated until the home stretch. Their retainer is the highest on the ring, and it is worth it if you can pay.',
+      "Blue wears the ear pods and keeps the oldest listening post on the ring. The post has no windows, no heating, and the best view of everyone else's schedule. Blue hears the die before it lands: which corner is soft, which squad is out of position, which lane you are about to take. They play the long board and are content to be underestimated until the home lane. Their retainer is the highest on the colony, and the colony has never managed to audit it twice.",
     bioRed80:
-      "Red is the crest and the leather, the squad that races the arcade's own ghosts for money. Their colour is the city's warning pink, painted on everything fast enough to need it, and they have never once slowed down to be polite. They will take the outside lane, flip the dice, and arrive half a turn before the rest of you thought they could. Mercs with a crew cut and a cassette deck: the fee is real, the swagger comes free.",
+      "Red runs the night circuit, a street race the city denies licensing and the arcade denies hosting. Their pink is the same warning colour as a police band, which they regard as free advertising. They take the outside lane, steal lap times from the arcade's ghost drivers, and arrive half a turn early with the receipt. The crew cut is real. The cassette deck is louder than the engine. The fee is paid in cash, because the city has learned not to leave a paper trail.",
     bioGreen80:
-      'Green runs the grid — the coat, the deck, and the quiet cable nobody else can see. They read the board the way they read a network: every lane a route, every blockade a firewall, every star a node worth holding. A green piece on a star is a green piece in a data haven, and the netrunners will sit on that node until the arena closes. They sell access rather than muscle, and the invoice arrives before the game does.',
+      'Green runs the grid from a coat full of cable and a deck nobody has been able to search. They read the board as a network: every lane a route, every blockade a firewall, every star a node worth holding. A green piece on a star is a green piece in a data haven, and the netrunners will sit there until the arena closes or the power does. They sell access rather than muscle. The invoice arrives before the match; the backdoor arrives later.',
     bioYellow80:
-      'Yellow rides the helmet and the puffer, a squad that treats the board like an arcade cabinet with the glass off. Their colour is the marquee amber, and they take a corner the way a biker does: all at once, leaning too far, somehow still upright. They will gamble a whole blockade on one roll because the crowd is watching. Hire them for the show and keep them for the finish — the fee is a coin, the story is a legend.',
+      'Yellow rides the helmet and the puffer, a squad that treats the board as an arcade cabinet with the glass removed. Their amber is the marquee colour, and they take a corner the way a biker takes a bad idea: all at once, leaning too far, somehow upright. They will gamble a whole blockade on one roll because the crowd is watching and the insurance is a rumour. Hire them for the show. Keep them for the finish. Do not ask what happened to the last bike.',
     bioBlue80:
-      'Blue is chrome from the jaw down, a squad that replaced its patience with plating. They hold the shoulder of the board and dare the rest of you to come through, because a cyborg\'s idea of a safe square is one nobody else can reach. The blue finish is a warning the city learned to read, and they have never needed to raise their voice about it. Mercs by contract and immovable by temperament: they cost the most, and they leave last.',
+      "Blue is chrome from the jaw down, a squad that replaced patience with plating and kept the receipt. They hold the shoulder of the board and invite the rest of you to come through, because a cyborg's definition of a safe square is one nobody else can reach. The blue finish is a warning the city learned to read after the first three attempts. They cost the most, they leave last, and they return the equipment in working order. That last part is not a courtesy; it is the contract.",
   },
   homeExtended: {
     brandTitle: "RETRO LUDO '42",
@@ -962,9 +980,9 @@ export const en = {
   },
   board: {
     goalLabel: 'GOAL:',
-    // The four seats' prisons. The keys keep the `Bay` shape the block has always had,
-    // so the quartet reads as one family and `Board.tsx` builds the name from the
-    // colour; the labels themselves are the word the rules use for the place.
+    // The four seats' Starting Areas. `Board.tsx` splits each label at its first space
+    // into two lines, so the locale keeps its own word order. The board says "PRISON";
+    // the rules call the same bay the Starting Area, and the term table names both.
     redPrison: 'RED PRISON',
     greenPrison: 'GREEN PRISON',
     yellowPrison: 'YELLOW PRISON',
@@ -989,8 +1007,10 @@ export const en = {
     gameRulesBtn: 'GAME RULES',
     toggleAudio: 'Toggle Audio',
     protocolTerminationTitle: 'PROTOCOL TERMINATION',
-    abortConfirmPve: 'You are about to terminate this tactical simulation. Combat records for this session will be halted.',
-    abortConfirmPvp: 'You are about to withdraw and forfeit this ranked arena match. Match telemetry will be finalized as a defeat.',
+    abortConfirmPve:
+      'You are about to terminate this tactical simulation. Combat records for this session will be halted.',
+    abortConfirmPvp:
+      'You are about to withdraw and forfeit this ranked arena match. Match telemetry will be finalized as a defeat.',
     abortSubMessage: 'Do you want to confirm protocol abort?',
     cancelBtn: 'CANCEL',
     confirmAbortBtn: 'CONFIRM ABORT',
@@ -1000,82 +1020,90 @@ export const en = {
     rulesVersionTag: 'RULES.v42.SYS',
     nextPageBtn: 'NEXT PAGE ▶',
     backToFirstPageBtn: 'BACK TO FIRST PAGE',
-    rulesTab0: '1. GOAL',
-    rulesTab1: '2. ROLL 6',
-    rulesTab2: '3. ENEMY',
-    rulesTab3: '4. STAR',
-    rulesTab4: '5. BLOCK',
-    rulesTab5: '6. HOME',
-    rulesPage0Header: '// MISSION OBJECTIVE',
-    rulesPage0Body: 'Be the first squad leader to move all four of your combat pieces from the Starting Area to the Home Triangle in the center!',
+    rulesTabObjective: '1. OBJECTIVE',
+    rulesTabHome: '2. HOME',
+    rulesTabSix: '3. SIX',
+    rulesTabStar: '4. STAR',
+    rulesTabCapture: '5. CAPTURE',
+    rulesTabBlockade: '6. BLOCKADE/WALL',
+    rulesObjectiveHeader: '// OBJECTIVE',
+    rulesObjectiveBody:
+      'Move all four of your pieces from the starting area to the home triangle before any other squad does.',
     rulesCombatControls: 'COMBAT CONTROLS:',
-    rulesRollDiceLabel: 'Roll Quantum Dice:',
-    rulesSelectWarpLabel: 'Select / Warp Piece:',
-    rulesPage1Header: '// ROLLING A 6',
-    rulesPage1Line1: 'Roll a 6 → you get to roll again!',
-    rulesPage1Line2: 'A 6 lets you bring a new piece onto the board.',
-    rulesPage1Line3: 'Roll three 6s in a row → your turn immediately ends!',
-    rulesPage2Header: '// LANDING ON ENEMY PIECE',
-    rulesPage2Intro: "If you land on another player's piece:",
-    rulesPage2Line1: 'Their piece gets kicked home back to their base!',
-    rulesPage2Line2: 'You get a combat bonus: roll again!',
-    rulesPage3Header: '// THE STAR',
-    rulesPage3Title: '★ Star spaces are safe!',
-    rulesPage3Body: 'Nobody can knock your piece off a star. Multiple squads can safely occupy the same star space without combat captures.',
-    rulesPage4Header: '// TWO PIECES TOGETHER (BLOCKADE)',
-    rulesPage4Title: '🛡 Impassable Shield',
-    rulesPage4Body: 'Having two pieces together will stop other players from crossing or landing on that space!',
-    rulesPage5Header: '// HOME LANE & FINISH',
-    rulesPage5Line1: 'You are safe once you reach your coloured lane. Opponents cannot enter your home stretch!',
-    rulesPage5Line2: 'Just get to the center! (if you can get the exact steps!)',
-    rulesTab6: '7. CLASH',
-    rulesTab7: '8. NO SAFE ZONES',
-    rulesTab8: '9. FREE EXIT',
-    rulesTab9: '10. WALL BREAKER',
-    rulesPage6Header: '// CLASH MODE',
-    rulesPage6Title: '⚔️ Defend by mashing',
-    rulesPage6Body:
-      'With clash mode on, an attack is not decided on the board: the defender and the attacker fight a letter race for it. The winner stays on the square and the loser goes to prison — yes, even the attacker.',
-    rulesPage6Step1: 'A piece attacks → a Clash starts',
-    rulesPage6Step2: '3-second countdown — defender vs attacker',
-    rulesPage6Step3: 'Mash your letter — fill your meter',
-    rulesPage6Step4: 'Winner stays · loser goes to prison (even the attacker!)',
-    // A chain (a wall attack) is not a second mechanic: the deck spells out the
-    // one-clash-per-defender count next to the four steps, because the live
-    // screen shows a ROUND n / total pill and a ×R badge from the same count.
-    rulesPage6Chain:
-      'Landing on a wall — two or more pieces stacked — is not one fight but one clash per defender, each round a fresh letter race: win them back to back and the square is yours, lose one and the wall holds.',
-    rulesPage6Touch:
-      'On a tablet you tap the circle holding your letter instead of pressing it: the defender uses Q,W,E,A,S,D,Z,X,C and the attacker U,I,O,H,J,K,B,N,M.',
-    // The mutator's page-six paragraph. It names the warning and the pad change
-    // (the two things the player actually has to react to), and never claims the
-    // switch is announced in advance of the warning itself.
-    rulesPage6KeyShift:
-      'The host can also turn on the Clash Multi-Spectrum Hop: the required letter switches once or twice during the race. A warning flashes before each switch and the pad re-draws its letters, so keep reading — a thumb parked on the old letter only fills the bar until the switch.',
-    rulesPage7Header: '// NO SAFE ZONES',
-    rulesPage7Title: '💀 Nowhere to hide',
-    rulesPage7Body:
-      'The eight star squares stop protecting, so a piece can be captured anywhere on the track — your own start square included. Only the home lane still shields you.',
-    // The rule's second half: stars also stop being exempt for stacks (a stack there
-    // blocks the path). The breakable-wall gate is per square: clash mode opens an
-    // ordinary square, while a star needs the flag.
-    rulesPage7Body2:
-      'Without safe zones the stars are no exemption for stacks either: two pieces on one square — a star included — form a wall that blocks the path. A wall on an ordinary square is already breakable under clash mode alone: land on it and fight one clash per defender. With the stars off, a wall parked on a star is breakable too.',
-    rulesPage8Header: '// FREE EXIT',
-    rulesPage8Title: '🚪 Leave prison on any roll',
-    rulesPage8Body:
-      'A piece in prison normally needs a 6 to come out. With free exit on, any roll opens the door and the exit is part of the move itself: the piece walks out and stops on the step it rolled — a 5 puts it on step 5, a 6 on step 6.',
-    // The free exit is an ordinary move from step 0: it fights only the square it lands
-    // on, and a wall on the way blocks it. Breaking the landing wall is the
-    // token's job, so the copy splits the two.
-    rulesPage8Body2:
-      'A 6 still earns its bonus roll. The exit is an ordinary move from the prison: the piece LANDS on the step it rolled, and it fights only that square. A wall before the landing square blocks the exit outright, and clash mode does not help there; a wall exactly ON the landing square is the one clash mode lets the piece fight, one clash per defender. A wall parked on a protected star is simply passed.',
-    rulesPage9Header: '// WALL BREAKER',
-    rulesPage9Title: '🔓 One token, one wall',
-    rulesPage9Body:
-      'Every squad leader is dealt one Wall Breaker token at the start of the game. When your roll lands a piece exactly on a wall, that landing costs one token. Arm the toggle in the token column beside the roster, then tap that piece. The arm lasts one turn: an unarmed piece is simply blocked by the wall. The roll must still reach the wall by itself, because the token buys the landing and nothing else: it never carries a piece past a square.',
-    rulesPage9Body2:
-      'The token pays for the attempt, not for the win: it is spent as soon as the fight begins, and a lost clash does not return it. A clash won against exactly one defender earns one token back, and three is the most a squad leader may hold. A wall parked on a protected star is never a target. SKIP is offered only when the roll can reach nothing but a wall; it passes the turn and keeps the token in hand.',
+    rulesCombatHint:
+      '(// Try clicking the dice or pressing SPACE again while the dice is spinning. The dice may obey your wish.)',
+    rulesRollDiceLabel: 'Roll the die:',
+    rulesSelectWarpLabel: 'Select a piece:',
+    rulesSixHeader: '// ROLLING A SIX',
+    rulesSixLine1: 'A six earns one bonus roll.',
+    rulesSixLine2:
+      'A six may bring one piece out of the starting area or move one piece already on the track.',
+    rulesSixLine3: 'Three sixes in a row end your turn immediately.',
+    rulesSixForfeit: 'TURN FORFEITED',
+    rulesCaptureHeader: '// LANDING ON AN OPPONENT',
+    rulesCaptureIntro:
+      'A landing is legal only when the roll is exact and the target square can be attacked.',
+    rulesCaptureLine1:
+      'Valid: one opponent on a regular square. The defender returns to its starting area and you earn one bonus roll.',
+    rulesCaptureLine2:
+      'Invalid: a safe star protects its occupant, and two same-colour pieces on a regular square form a blockade.',
+    rulesCaptureClashNote:
+      'Unless Clash Mode is active: then the blockade is a wall, and a 🧨 Wall Breaker token allows you to try to break the wall.',
+    rulesStarHeader: '// STAR SPACES',
+    rulesStarTitle: '★ Star spaces are safe',
+    rulesStarBody:
+      'A piece on a star cannot be captured. Pieces from different squads may share the square.',
+    rulesBlockadeHeader: '// BLOCKADES/WALL',
+    rulesBlockadeTitle: '🧱 Two pieces make a wall',
+    rulesBlockadeBody:
+      'Two or more of your pieces on one track square form a wall. Opponents cannot pass over it or land on it. In Clash Mode, a wall can be attacked with a Wall Breaker token 🧨.',
+    rulesHomeHeader: '// HOME LANE AND FINISH',
+    rulesHomeLine1: 'Your home lane is safe. Only your pieces may enter it.',
+    rulesHomeLine2:
+      'You need the exact roll to enter the home triangle. A roll that is too high cannot move that piece.',
+    rulesTabClash: '7. CLASH',
+    rulesTabWallBreaker: '8. WALL BREAKER',
+    rulesTabFreeExit: '9. FREE EXIT',
+    rulesTabNoSafeZones: '10. NO SAFE ZONES',
+    rulesClashHeader: '// CLASH SYSTEM',
+    rulesClashTitle: '⚔️ Capture becomes a quicktime letter-mashing race',
+    rulesClashKeyboardTitle: 'VALID KEYS // DEFENDER VS ATTACKER',
+    rulesClashTabletTitle: 'CLASH INTERFACE // TABLET',
+    rulesClashBody:
+      'With Clash Mode on, a capture is decided by a quicktime letter-mashing race between the defender and the attacker. The winner stays on the square. The loser (attacker or defender) returns to its prison/starting area.',
+    rulesClashStep1: 'Your roll lands on a defender. The clash begins.',
+    rulesClashStep2: 'The screen shows CLASH for 1.5 seconds, then counts down for 3 seconds.',
+    rulesClashStep3:
+      'Press your letter repeatedly for up to 5 seconds. Fill your bar before your opponent fills theirs. (On a tablet screen, tap the circle that shows your letter.)',
+    rulesClashStep4: 'The winner stays. The loser returns to its starting area.',
+    rulesClashChain:
+      'A wall is two or more defenders of the same squad on one square. A wall attack is one clash per defender. Win every clash to break the wall. Lose a clash and the wall holds. A wall attack costs one Wall Breaker token 🧨.',
+    rulesClashKeyShift:
+      'The host may enable Clash Multi-Spectrum Hop. The required letter changes once or twice during the clash. A warning appears before each change, and the new letter is displayed. Each change adds 1.5 seconds to the clash time.',
+    rulesNoSafeHeader: '// NO SAFE ZONES',
+    rulesNoSafeTitle: '🚫 Safe zones removed',
+    rulesNoSafeBody:
+      'All safe zones and star squares are removed. A piece may be attacked on every square along its route, from the starting area to the last main-track square.',
+    rulesNoSafeBody2: 'The home stretch and its triangle are the only protected zones.',
+    rulesNoSafeRouteLabel: 'ROUTE // EXPOSED',
+    rulesNoSafeHomeLabel: 'HOME STRETCH // PROTECTED',
+    rulesFreeExitHeader: '// FREE EXIT',
+    rulesFreeExitTitle: '🚪 Any roll allows an exit from the starting area',
+    rulesFreeExitNormalTitle: 'NORMAL GAME',
+    rulesFreeExitModeTitle: 'FREE EXIT MODE',
+    rulesFreeExitNormalCaption: 'Only a 6 opens the gate',
+    rulesFreeExitModeCaption: 'Every roll opens the gate',
+    rulesFreeExitBody:
+      'A piece in the starting area normally needs a 6 to leave. With Free Exit on, any roll opens the door. The piece lands on the step shown by the roll: a 5 lands on step 5, and a 6 lands on step 6.',
+    rulesFreeExitBody2:
+      'A 6 still earns a bonus roll. The exit is an ordinary move from step 0. A wall before the landing square blocks the exit. A wall exactly on the landing square can be attacked in Clash Mode with an armed token. A same-squad stack on a protected star does not block the exit.',
+    rulesWallBreakerHeader: '// CLASH SYSTEM: WALL BREAKER',
+    rulesWallBreakerTitle: '🔓 One token, one wall',
+    rulesWallBreakerPanelCaption: 'TAP TO ARM // TAP AGAIN TO DISARM',
+    rulesWallBreakerBody:
+      'A Wall Breaker token allows an attack on a wall when your roll allows your piece to land exactly on it. To earn a Wall Breaker token, a player must clash and defeat a single opponent. Wall-breaker sequence clashes DO NOT earn tokens. A successful wall-break earns one free roll.',
+    rulesWallBreakerBody2:
+      'To use it, click the token panel beside the roster to arm the token, then select the piece to move. Click on the panel again to disarm. The token is spent when the attack begins and is not returned if you lose. Skip is offered only when every legal move is a token-priced wall attack; a player may choose to skip the turn and reserve the token for a more strategically valuable moment.',
   },
   legal: {
     privacyPolicy: 'PRIVACY POLICY',
@@ -1084,4 +1112,4 @@ export const en = {
     tabTerms: 'TERMS',
     acceptClose: 'CLOSE ARCHIVE',
   },
-}
+};

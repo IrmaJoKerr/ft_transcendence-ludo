@@ -219,8 +219,8 @@ export function ChatCard({
 
   return (
     <>
-      {/* The slot is the last child of whatever column hosts it — the lobby's own, or the
-          room's wrapper, which is where the room puts the roster's overhang — so the slot
+      {/* The slot is the last child of whatever column hosts it (the lobby's own, or the
+          room's wrapper, which is where the room puts the roster's overhang), so the slot
           is what absorbs the slack the stretched column has (20.4): `flex: 1 1 auto` takes
           it and `minHeight: 0` lets the plate shrink with the column instead of pushing
           past the grid. The plate's own body grows inside it, which is what pins OPEN ⤢ to

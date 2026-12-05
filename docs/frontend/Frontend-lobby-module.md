@@ -93,7 +93,7 @@ two columns wherever the body has ~660 px, one when it does not, and never three
 because 45% of the deck three times over is already more than the deck: so blue and yellow stay under red and
 green instead of blue joining the top row, which is the board's 2×2 read wrong. The cards are
 `BOARD_QUADRANTS` in order, so the 2×2 is the picker's 2×2 and the board's corners: each holds `PieceFigure`
-at 88 px in a 96 px frame, headed `RED — CREAM PLATE CREW`-style: the seat's colour in its own `COL.base`
+at 88 px in a 96 px frame, headed `RED — GOLD PLATE CREW`-style: the seat's colour in its own `COL.base`
 hue, then the nickname from `squadsPage.nick*` after a `': '` the page supplies, because the separator is
 punctuation and the nickname is the only translatable half: and the bio under it. Which four squads and
 which words come from the store's `theme`: `era70` words for the 70s set, `era80` for the 80s, both decades in

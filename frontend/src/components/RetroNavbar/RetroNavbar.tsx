@@ -75,8 +75,8 @@ export function RetroNavbar({
   const currentPath = activeRoute ?? route.path;
 
   // The dock's shell wears 1970s walnut and amber when the 70s theme is on, and
-  // the synthwave navy and neon otherwise. Seat hues and text colours stay as
-  // they are — they are not theme surfaces.
+  // synthwave navy and neon otherwise. Seat hues and text colours stay as they are:
+  // they are not theme surfaces.
   const SEVENTIES = THEME_BY_ID[theme].shell === 'walnut';
   const rejoinEdge = {
     borderColor: 'var(--accent-pink)',
@@ -494,7 +494,7 @@ export function RetroNavbar({
 
                 {/* 2. Auto-close alerts: one preference, two homes (22.5). It sits
                 above the master audio block because the running order is 1 language,
-                2 auto-close, 3 master audio, 4 theme, 5 logout — the stack this panel
+                2 auto-close, 3 master audio, 4 theme, 5 logout: the stack this panel
                 had before f43ffb9 deleted its old block 2, plus the theme row. */}
                 <AutoCloseToggle />
 
@@ -544,7 +544,7 @@ export function RetroNavbar({
 
                 {/* 4. Theme: the row that flips the shell. It sits after the
                 master audio block because the running order is 1 language,
-                2 auto-close, 3 master audio, 4 theme, 5 logout — the theme row is
+                2 auto-close, 3 master audio, 4 theme, 5 logout: the theme row is
                 the last preference before the destructive button. */}
                 <ThemeSwitcher />
 
@@ -809,7 +809,7 @@ export function RetroNavbar({
       {/* Chat Slot: the dock's share of the slack. The wide dock draws the screen and
           the 88 px rail draws one glyph in the same slot, below the five routes and
           above the bell row; both mount the same card (decision 1.4). The glyph is not
-          a route, so it is not in `navItems`, and `chatOn` — the screen's switch — is
+          a route, so it is not in `navItems`, and `chatOn` (the screen's switch) is
           never read on the rail. */}
       <LobbyChat open={chatOn} onToggle={onToggleChat} compact={isCompact} />
 

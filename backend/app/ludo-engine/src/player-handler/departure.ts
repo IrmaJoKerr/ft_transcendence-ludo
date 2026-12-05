@@ -159,10 +159,9 @@ export async function departSeat(
     emit({ type: 'state_update', gameId, state });
   }
 
-  // The terminal decision, taken here and nowhere else: a single-socket room has
-  // nothing left to play, and a PvP room closes when its last second human is gone.
-  // A closing room writes its own records, for every seat it holds, so this seat is
-  // not posted twice.
+  // The terminal decision, taken only here: a single-socket room has nothing left to play,
+  // and a PvP room closes when its last second human is gone. A closing room writes every
+  // seat's record, so this seat is not posted twice.
   if (singleSocket || !hasQuorum(state)) {
     await closeRoom(store, emit, gameId, notifyAbort, submitExits);
     return { closed: true };
@@ -174,11 +173,9 @@ export async function departSeat(
   return { closed: false, exitRecord };
 }
 
-// The one place a room is closed: write the marker the result route reads, write the
-// record of every seat it holds, tell the room, then drop the engine state and the
-// in-memory context. The marker goes first so a client that reloads on `game_expired`
-// can already find the record, and the records follow it because they are the last
-// thing that needs the tallies the state is about to lose.
+// The one place a room is closed: write the marker the result route reads, write every
+// seat's record, tell the room, then drop the engine state. The marker goes first so a
+// reload can find the record; the records follow while the tallies still exist.
 export async function closeRoom(
   store: RedisGameStore,
   emit: (event: GameEvent) => void,
@@ -203,10 +200,9 @@ export async function closeRoom(
   notify?.(gameId);
 }
 
-// Every human seat of a room that is closing, each with its own record: the seat that
-// left already has one, and the seats still on the board get theirs here, because a
-// room torn down below quorum is a match nobody completed. Captured before the state
-// is deleted, which is the only moment the tallies still exist.
+// Every human seat of a closing room, each with its own record: the seat that left already
+// has one, and the seats still on the board get theirs here. Captured before the state is
+// deleted, while the tallies still exist.
 async function captureRoomExits(store: RedisGameStore, gameId: string): Promise<ExitRecord[]> {
   const state = await store.loadGameState(gameId);
   if (state?.status !== 'active') return [];
@@ -222,11 +218,9 @@ async function captureRoomExits(store: RedisGameStore, gameId: string): Promise<
   return records;
 }
 
-// A room can continue only with at least two human seats that have not been
-// confirmed gone. A seat inside its reconnect window still counts (R23): only
-// `exited` and `inactive` are terminal, so the check can never read a grace
-// window as an empty chair. That makes this the single definition of "live seats"
-// for the whole engine.
+// A room can continue only with at least two human seats that are not confirmed gone. A
+// seat inside its reconnect window still counts (R23): only `exited` and `inactive` are
+// terminal. This is the engine's single definition of live seats.
 export function hasQuorum(state: GameState): boolean {
   return (
     state.players.filter((p) => p.status !== 'exited' && p.status !== 'inactive' && !p.isBot)

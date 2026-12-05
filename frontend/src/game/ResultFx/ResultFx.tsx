@@ -104,7 +104,7 @@ export function ResultFx({
   const wallLayers = attackerWon ? layers : Math.min(total, WALL_MAX);
   // The wall's column and the ring the shot meets, both read off `n`. The column: the front box at
   // `WALL_FRONT_X`, and each further defender `WALL_TAPER` of the width, one rung up and left by the
-  // rest of its own box — 36, 29.5, 24.2 and 19.8 wide, x 144 back to 59.
+  // rest of its own box: 36, 29.5, 24.2 and 19.8 wide, x 144 back to 59.
   const wallBoxes: { x: number; y: number; size: number }[] = [];
   for (let i = 0; i < wallLayers; i++) {
     const size = +(PIECE_W * WALL_TAPER ** i).toFixed(1);
@@ -138,8 +138,8 @@ export function ResultFx({
     `${name} ${RESULT_HEADLINE_READ_MS}ms ease-out ${startMs}ms both`;
   // SVG shapes need their own box for `transform-origin` to mean anything.
   const pivot: CSSProperties = { transformBox: 'fill-box', transformOrigin: 'center' };
-  // The cloud grows upward out of the ground, so its own box's bottom edge — the stem's base
-  // on the ground line — is the point it scales about.
+  // The cloud grows upward from the ground, so the bottom edge of its own box (the stem's
+  // base on the ground line) is the point it scales about.
   const growsUp: CSSProperties = { transformBox: 'fill-box', transformOrigin: 'center bottom' };
 
   // The strike: from the winner's front face to whatever takes it. The tail sits 6 units inside the
@@ -160,9 +160,8 @@ export function ResultFx({
       : ATTACKER_GLYPH_X; // 132.5: the attacker's left flank
   const beamX = Math.min(beamFrom, impactX);
   const beamW = Math.abs(impactX - beamFrom);
-  // The white-hot head sits 12 units back toward the shooter on a capture — to the right,
-  // where the attacker stands — and 2 units inside the struck piece on a repulse, which is
-  // the same relationship the shot had before the pair was mirrored.
+  // The white-hot head sits 12 units back toward the shooter on a capture (to the right,
+  // where the attacker stands) and 2 units inside the struck piece on a repulse.
   const hotX = attackerWon ? impactX + 12 : impactX + 2;
 
   // The cell closes on the loser: the defender on a capture (left), the attacker on a
@@ -179,8 +178,8 @@ export function ResultFx({
   const cageTopY = STRIKE_Y - 30; // 54, the top of the cell's box
   const cageH = GROUND_Y - cageTopY; // 66
   // The bars start on the winner's side and travel away from it: right to left on a
-  // capture (the attacker is on the right), left to right on a repulse — the same vector
-  // as the beam, so the card reads as one sweep repeated.
+  // capture (the attacker is on the right) and left to right on a repulse. This is the
+  // same vector as the beam, so the card reads as one repeated sweep.
   const cageFrom = `${attackerWon ? CAGE_TRAVEL_PX : -CAGE_TRAVEL_PX}px`;
   // The beam travels a full stage clear on the pair, and its own width on a wall: the attacker
   // stands beside the dome there, so the shot is a punch at close range rather than a lance across
@@ -213,7 +212,7 @@ export function ResultFx({
   const cloudGate: CSSProperties = { animation: cloudFx('fxCloudClear') };
 
   // The sentence's own numbers, from the string it draws (25.4): the same key carries a player's
-  // name now, so 27 — sized for an eleven-character word — is a ceiling and not a constant.
+  // name now, so 27 (sized for an eleven-character word) is a ceiling and not a constant.
   const sentenceAtMs = attackMs + CLOUD_TEXT_LEAD_MS; // 2000: 400 ms into a breach's cloud
   const sentenceLen = Math.max(1, banner?.length ?? 1);
   const bannerFs = Math.max(
@@ -290,7 +289,7 @@ export function ResultFx({
         />
 
         {/* the cast, at the same two places whichever seat won: the defender on the left,
-            the attacker on the right. On a wall this group is the jail act only — the pair
+            the attacker on the right. On a wall this group is the jail act only: the pair
             arrives where the wall stood, one clear later, which is why the wall's prisoner
             is drawn twice and never contradicted (25.4). They face each other, which is the
             same rule the wall's row follows: the seats never swap, so neither does the
@@ -299,8 +298,8 @@ export function ResultFx({
         <CastPiece x={ATTACKER_GLYPH_X} y={GLYPH_Y} color={attacker} pieces={pieces} pose="left" />
       </g>
 
-      {/* the strike lands: the field cracks under the loser. The loser itself never moves
-          — it stands where it was struck until the bars close on it (25.18). A wall's
+      {/* the strike lands: the field cracks under the loser. The loser itself never moves;
+          it stands where it was struck until the bars close on it (25.18). A wall's
           attack cracks no field: the shield is what takes the hit (25.4). */}
       {isPieceLevel && (
         <g style={{ animation: fx('fxFieldCrack') }}>
@@ -344,9 +343,9 @@ export function ResultFx({
         <rect x={hotX} y={STRIKE_Y - 5} width="14" height="10" rx="4" fill="#ffffff" opacity=".7" />
       </g>
 
-      {/* where it lands: the puncture star blooms on the piece the shot met — the defender's
+      {/* where it lands: the puncture star blooms on the piece the shot met (the defender's
           flank on a 1v1 capture, the dome's face on a wall, the attacker himself on
-          a repulse — always in the winner's colour */}
+          a repulse), always in the winner's colour */}
       <path
         d={starAt(impactX, STRIKE_Y)}
         fill="#ffffff"
@@ -358,7 +357,7 @@ export function ResultFx({
       {/* the cloud act, on the total breach only: the wall left at 700 (the first clear), so
           the blast stands on the ground where it stood, and the second clear takes it at
           2100 as the jail's pair arrives. Two marks, both in the winner's colour: the
-          ground ring (flat, because the frame is a side view) and the mushroom itself —
+          ground ring (flat, because the frame is a side view) and the mushroom itself,
           stem and head in one group, which is what lets a single scale about its bottom
           edge be "it grows upward from the ground" (25.4). */}
       {isBreach && (
@@ -371,8 +370,8 @@ export function ResultFx({
         />
       )}
 
-      {/* the cell slams closed on the loser — on the pair stage, whichever seat lost, and on
-          a wall after the clear has re-presented that same piece as the prisoner (25.4) — and
+      {/* the cell slams closed on the loser (on the pair stage, whichever seat lost, and on
+          a wall after the clear has re-presented that same piece as the prisoner, 25.4) and
           then holds. The bars are the WINNER's colour, which is also why the prisoner can
           never be lost in them: the prisoner is the loser, so bars and prisoner are always
           two different seats. Two rects per bar, a core and a glow; no filter, because a

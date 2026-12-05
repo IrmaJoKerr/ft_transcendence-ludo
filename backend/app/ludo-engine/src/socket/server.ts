@@ -37,7 +37,6 @@ import {
 import {
   CAPTURE_CARD_GRACE_MS,
   CAPTURE_CARD_MS,
-  DICE_ROLL_ANIM_MS,
   GOAL_CARD_TOTAL_MS,
   GOAL_FX_MS,
 } from '../__shared__/timing.constants';
@@ -240,10 +239,11 @@ export class SocketServer {
           }
         }
       } else if (event.type === 'dice_rolled') {
-        // Only trigger bot turn if no legal moves (turn auto-advanced)
-        // Wait for the 750ms frontend dice-roll animation plus thinking pause
+        // A no-move roll has already advanced (or kept, on a bonus six) the turn. Wake
+        // whoever holds it after the exact plan every client is playing, whichever seat
+        // rolled it; there is no second animation constant to keep in step.
         if (event.legalMoves.length === 0) {
-          this.botScheduler.schedule(event.gameId, DICE_ROLL_ANIM_MS + BOT_THINK_MS);
+          this.botScheduler.schedule(event.gameId, event.roll.totalMs + BOT_THINK_MS);
         }
       } else if (event.type === 'turn_skipped') {
         // A held turn passed to the next seat, which a bot may own: the same wake a
@@ -408,10 +408,11 @@ export class SocketServer {
         this.handlers.handleRollDice(socket);
       });
 
-      // The roller caught their spinning die: a cosmetic relay of the seat (38.7), so the
-      // room plays the same act. No state is read and no lock is taken.
-      socket.on('dice_tapped', () => {
-        this.handlers.handleDiceTap(socket);
+      // The roller caught their spinning die. The payload names the roll and the
+      // roller's accepted flop count, so the room plays the same branch. Cosmetic: no
+      // state is read and no lock is taken.
+      socket.on('dice_tapped', (tap?: unknown) => {
+        this.handlers.handleDiceTap(socket, tap);
       });
 
       socket.on('move_piece', (pieceId) => {
@@ -455,10 +456,9 @@ export class SocketServer {
         this.handlers.handleUpdateModifiers(socket, rules);
       });
 
-      // The room's channel (M3). `chat:send` carries the line and an ack that says
-      // whether it went and, if not, why; `chat:history` is pushed to this socket on
-      // join, so there is no client-side request for it. Guests are outside both: a
-      // guest room has no channel, and the allow-list above already refuses them.
+      // The room's channel (M3). `chat:send` carries the line and an ack that says whether
+      // it went and why not; `chat:history` is pushed on join, so no client requests it.
+      // Guests are outside both: their room has no channel and the allow-list refuses them.
       socket.on('chat:send', (text: unknown, ack?: (reply: unknown) => void) => {
         void this.roomChat?.send(socket, text, ack);
       });

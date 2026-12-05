@@ -48,7 +48,7 @@ const PIECES = [
   { dx: 46, dy: 44, rot: 240, delay: 55, size: 5, white: false },
 ];
 
-// The goal's confetti — twenty pieces thrown from a 0×0 anchor at its parent's origin, for
+// The goal's confetti: twenty pieces thrown from a 0×0 anchor at its parent's origin, for
 // `GOAL_FX_MS` (32.5).
 export function GoalConfetti({ color }: { color: string }) {
   useEffect(ensureKeyframes, []);

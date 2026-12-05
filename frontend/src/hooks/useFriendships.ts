@@ -29,7 +29,7 @@ export function useFriendshipRecords(): FriendshipRecordMap {
     const onChanged = (record: FriendshipRecord) => {
       // The record's stamp is the photo's `?v=`: applying it here is what makes the
       // avatar update without a second request (and without minting a stamp for an
-      // unchanged one — the server only sends what its cache holds).
+      // unchanged one: the server only sends what its cache holds).
       if (typeof record.friend.avatarV === 'number') {
         applyAvatarChange(record.friend.id, {
           has: record.friend.hasAvatarPhoto,
@@ -61,7 +61,7 @@ export type FriendshipFeed = {
   blocked: BlockedRow[];
   // True until the first snapshot has landed (or failed).
   loading: boolean;
-  // Re-read the snapshot — after a mutation, on reconnect, on window focus.
+  // Re-read the snapshot: after a mutation, on reconnect, on window focus.
   refresh: () => void;
 };
 

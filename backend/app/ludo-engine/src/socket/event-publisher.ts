@@ -28,6 +28,9 @@ export class EventPublisher {
             // The lines this roll wrote to the log, so a live client renders the
             // engine's own entry instead of re-deriving one.
             log: event.log,
+            // The authoritative act plan every client plays. It rides this existing
+            // frame; there is no second roll event.
+            roll: event.roll,
           }),
         );
         break;
@@ -159,15 +162,20 @@ export class EventPublisher {
         );
         break;
 
-      // The roll's tap: the seat alone, so every client in the room plays the same branch.
-      // Nothing is stored and nothing is applied — this frame cannot move a face or a
-      // landing, which is what lets the engine relay it without taking the game lock.
+      // The roll's tap: the seat alone, so every client plays the same branch. Nothing is
+      // stored or applied, so this frame cannot move a face or a landing; that lets the
+      // engine relay it without the game lock.
       case 'dice_tapped':
         void this.store.publish(
           gameId,
           JSON.stringify({
             type: 'dice_tapped',
             color: event.color,
+            // The identity, clock and accepted decision travel together: a watcher
+            // drops any tap for another roll and applies this exact flop count.
+            rollId: event.rollId,
+            elapsedMs: event.elapsedMs,
+            flops: event.flops,
           }),
         );
         break;

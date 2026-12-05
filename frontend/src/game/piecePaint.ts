@@ -1,6 +1,6 @@
-// The paint vocabulary both piece sets share: the fixed creams, the one skin
-// tone, the value ladder and the gradient boxes. A theme owns only which rung
-// its garment takes; the gradients and the accent rule are common.
+// The paint vocabulary both piece sets share: the fixed creams, the 1970s gold
+// plate, the one skin tone, the value ladder and the gradient boxes. A theme owns
+// only which rung its garment takes; the gradients and the accent rule are common.
 
 import { COL, type ColorKey } from '../theme';
 import type { PiecePalette, PieceRole } from './pieceTypes';
@@ -16,11 +16,14 @@ const POP: Record<ColorKey, string> = {
   green: '#5fb3b0',
   yellow: '#7b4dff',
 };
-// The palette's fixed creams: the H2 faceplate and the highlight literals.
+// The palette's fixed creams: the highlight literals and the 80s face paint.
 const CREAM = '#ffe7bd';
+// The 1970s red helmet's anodised plate. Darker than the era's amber warning
+// colour, so the plate reads as metal instead of a second yellow seat.
+const GOLD = '#d4a017';
 const WHITE = '#ffffff';
 // The 80s set's one face paint. One tone, no shading wash: at 30 px a second
-//  skin tone is 1.6 px of blended mud, and roles-not-colours holds — a face is a
+//  skin tone is 1.6 px of blended mud, and roles-not-colours holds: a face is a
 //  face, not a surface, so it sits beside the creams rather than on the ladder.
 const SKIN = '#c98a63';
 
@@ -54,6 +57,7 @@ export function paletteLadder(color: ColorKey, lo: number): PiecePalette {
     pop: POP[color],
     ink: INK,
     cream: CREAM,
+    gold: GOLD,
     white: WHITE,
     skin: SKIN,
   };

@@ -101,10 +101,9 @@ export class MatchPlayerService {
     const assignedColor = color;
     const slotKey = `player${slotIndex + 1}`;
 
-    // HSETNX is the whole claim protocol: two joiners racing for one colour produce
-    // one seat and one MATCH_COLOR_TAKEN, never a silent overwrite. The colour field
-    // is written after the id, so a failed claim leaves nothing behind; a missing
-    // colour field reads back as that slot's own colour anyway.
+    // HSETNX is the claim protocol: two joiners racing for one colour produce one seat
+    // and one MATCH_COLOR_TAKEN, never an overwrite. The colour is written after the id,
+    // so a failed claim leaves nothing behind.
     const claimed = await this.redis.hsetnx(`match:${gameId}`, `${slotKey}_id`, userId);
     if (!claimed) {
       throw new ConflictException({
@@ -141,12 +140,9 @@ export class MatchPlayerService {
     };
   }
 
-  // A block refuses the next seating, both ways round: the blocker is told which of
-  // their own blocks did it (`MATCH_SEAT_BLOCKED`, and it names nothing they do not
-  // already know), the blocked party gets the list's neutral refusal, because a block is
-  // never announced. Rejoin and my-rooms stay open: a seat already taken is a different
-  // room than a seat being claimed, and a block placed inside a match never ejects
-  // anybody (the waiting room included; the host's remedy is ABORT).
+  // A block refuses the next seating in both directions: the blocker sees which of
+  // their blocks did it, while the blocked party gets a neutral refusal. Rejoin and
+  // my-rooms stay open; a block inside a match never ejects anyone.
   private async assertNoBlockedSeat(slotIds: string[], userId: string): Promise<void> {
     if (slotIds.length === 0) return;
     const rows = await this.prisma.db.friendship.findMany({
@@ -171,10 +167,9 @@ export class MatchPlayerService {
     if (!data.id)
       throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
 
-    // A closed room is not a room. The hash outlives the game by its short TTL, but
-    // the engine state behind it is gone (teardownRoom deletes it), so a token minted
-    // here would point into nothing. A WAITING room never carries one of these
-    // statuses, so the seat reclaim below is untouched.
+    // A closed room is not a room. The hash outlives the game by its short TTL, but the
+    // engine state is gone, so a token minted here would point into nothing. A WAITING
+    // room never carries these statuses, so the seat reclaim below is untouched.
     if (ENDED_MATCH_STATUSES.includes(data.status)) {
       throw new NotFoundException({ code: 'MATCH_GAME_NOT_FOUND', message: 'Game not found' });
     }
@@ -237,13 +232,9 @@ export class MatchPlayerService {
     };
   }
 
-  // Can this room take a friend right now? The room's own preconditions and nothing
-  // else: the friendship gate, the invite record and the notification all belong to
-  // FriendsService.inviteToRoom, which is this method's only caller — one gate for
-  // every room-invite surface instead of one per entry point.
-  //
-  // The seat is deliberately not created here: a seat owns a colour, so the friend
-  // claims one from the palette when they accept (POST api/match/join/:code).
+  // Can this room take a friend right now? Only the room's own preconditions: the
+  // friendship gate, invite record and notification belong to FriendsService.inviteToRoom,
+  // this method's only caller. The seat itself is not created here.
   async assertInvitableRoom(gameId: string, hostId: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
@@ -284,11 +275,9 @@ export class MatchPlayerService {
     return (await this.redis.hget(`match:${gameId}`, 'status')) === 'WAITING';
   }
 
-  // Does this account hold a seat anywhere right now, waiting room included? The
-  // challenge accept asks it of the challenger (19.6): the room is created at the
-  // accept, so the create gate has not run against the challenger yet and the
-  // question has to be asked here instead. Nothing is exempt — the room the accept
-  // is about to make does not exist yet.
+  // Does this account hold a seat anywhere, waiting room included? The challenge accept
+  // asks it of the challenger because the room is created at accept, after the create
+  // gate has run.
   async seatedMatch(userId: string): Promise<boolean> {
     return Boolean(await findSeatedMatch(this.redis, userId));
   }
@@ -372,10 +361,8 @@ export class MatchPlayerService {
     return { gameId };
   }
 
-  // Cancel (abort) a match, setting its status to ABORTED. Host only, and only
-  // while the room is still waiting: aborting a live game is a seat departure (the
-  // board's `end_game`), never a room-wide status flip from an HTTP call. Quitting
-  // stays unscored: End Game records no result.
+  // Cancel a match in the waiting room, host only. Aborting a live game is a seat
+  // departure (`end_game`), never a room-wide status flip from HTTP. The quit is unscored.
   async cancelGame(gameId: string, userId: string) {
     const data = await this.redis.hgetall(`match:${gameId}`);
     if (!data.id)
@@ -424,10 +411,9 @@ export class MatchPlayerService {
       where: { id: actorId },
       select: { username: true },
     });
-    // A bot seat has nobody to tell. `player<N>_isBot` is what says so: the
-    // creator writes it beside the seat, and the engine and the post-game report
-    // read the same flag. So this is a test of the seat, not of the shape of its
-    // id: a seat without the flag is an account (a human, or a guest mint).
+    // A bot seat has nobody to tell. `player<N>_isBot` says so; the engine and post-game
+    // report read the same flag. This tests the seat, not the id shape, so a seat without
+    // the flag is an account.
     const botSeats = new Set(
       [1, 2, 3, 4]
         .filter((slot) => data[`player${slot}_isBot`] === 'true')

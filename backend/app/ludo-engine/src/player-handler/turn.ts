@@ -34,21 +34,16 @@ export async function writeSystemChat(
   }
 }
 
-// The first active seat in colour order: the rule the start gate and the turn
-// advance share. currentTurn must always point at a seated colour (an inactive
-// currentTurn soft-locks the game), and colour order is what decides who moves
-// first, so a room seating green and blue opens on blue whatever order its cards
-// were filled in.
+// The first active seat in colour order: the rule the start gate and the turn advance
+// share. `currentTurn` must always point at a seated colour, so colour order decides the
+// opener whatever order the seats were filled in.
 export function firstActiveColor(state: GameState): PlayerColor | undefined {
   return COLORS.find((c) => state.players.find((p) => p.color === c)?.status === 'active');
 }
 
-// Move to the next seat that can play, walking `COLORS` in their canonical order
-// (blue → red → green → yellow) whatever index each seat holds in players[].
-// Colour order is the whole rule: two rooms seating the same colours rotate
-// alike, and a skipped corner is simply not visited. Exited seats are skipped; a
-// disconnected seat with an open grace window holds the turn. Clears the paused
-// flag once its owner reconnects or is pruned.
+// Move to the next seat that can play, walking `COLORS` in canonical order (blue, red,
+// green, yellow) whatever order `players[]` holds. Exited seats are skipped; a disconnected
+// seat with an open grace window holds the turn. The paused flag clears on reconnect.
 export function advanceTurnInState(state: GameState): void {
   // If paused, check if the pause owner has reconnected or been pruned
   if (state.paused) {
@@ -165,12 +160,9 @@ export async function handlePlayerReady(
       await writeSystemChat(store, emit, gameId, 'started', '');
     }
     emit({ type: 'game_started', gameId });
-    // The gate has just moved the turn (`firstActiveColor`) and `game_started` carries
-    // no state, so without this frame every client keeps rendering the waiting room's
-    // placeholder as the opener: one seat's ROLL lit, the other's dead, and the lit
-    // roll refused because the engine already sits on the gate's colour. A departure
-    // pushes the same frame for the same reason (`player_exited`), so the turn a
-    // client draws always comes from the state, never from a guess.
+    // The gate moved the turn and `game_started` carries no state, so without this frame
+    // clients keep drawing the waiting room's placeholder opener. A departure emits the
+    // same frame, so the turn always comes from state, never a guess.
     emit({ type: 'state_update', gameId, state });
   }
 }

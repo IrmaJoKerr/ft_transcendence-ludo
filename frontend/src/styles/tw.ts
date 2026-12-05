@@ -63,7 +63,7 @@ export const CRT_SCREEN = 'relative z-10 min-h-screen';
 export const GRID_BACKGROUND = 'fixed inset-0 z-[0] pointer-events-none';
 
 // The old isometric background, frozen: converging perspective lines that
-// meet at a vanishing point and stay there — no scroll, no drift. Shown for
+// meet at a vanishing point and stay there: no scroll, no drift. Shown for
 // synthwave only; retro70's colony image needs no grid over it.
 export const STATIC_GRID =
   'absolute top-[55%] -left-1/2 w-[200%] h-[55vh] ' +
@@ -141,14 +141,14 @@ export const TICKET_ACTION_PILL =
 export const ARCADE_CONTAINER = 'flex flex-col items-center gap-[15px]';
 
 // The cabinet's screen: the surface the attract mode is painted on. It is not a
-// control — the press-start banner below is the only thing a click launches with — so
+// control (the press-start banner below is the only thing a click launches with) so
 // it carries no pointer cursor of its own.
 export const ARCADE_SCREEN_FRAME =
   'bg-[rgb(var(--shade-rgb))] p-0 border-4 border-[#333333] shadow-[inset_0_0_20px_rgb(var(--shade-rgb)),0_0_15px_var(--accent-cyan)] relative overflow-hidden w-full h-full [transition:all_0.2s_ease]';
 
-// The launch control: one line of type each, a little under half the screen wide — wide
-// enough for the longest of the three locales' titles and no wider, so the attract mode
-// behind it stays the picture rather than a frame around a caption.
+// The launch control: one line of type each, a little under half the screen wide, just
+// enough for the longest of the three locales' titles. The attract mode behind it stays
+// the picture, not a frame around a caption.
 export const ARCADE_START_OVERLAY =
   'absolute bottom-6 left-1/2 -translate-x-1/2 w-[49.2%] max-w-[348px] bg-(--start-overlay-bg) backdrop-blur-[8px] border-2 border-(--accent-pink) shadow-[0_0_20px_var(--start-overlay-glow),inset_0_0_12px_var(--start-overlay-inset)] rounded-md py-3 px-[18px] text-center flex flex-col items-center gap-1.5 pointer-events-auto cursor-pointer motion-safe:[animation:arcade-start-pulse_1.8s_infinite_ease-in-out] [transition:all_0.2s_ease] box-border';
 

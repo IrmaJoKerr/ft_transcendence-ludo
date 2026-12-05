@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import type { ClashPhase, GameState, PlayerColor, LegalMove, MoveResult } from './game/types';
+import type { RollPlan } from './__shared__/roll.types';
 import type { ChatCardLine } from './components/chatCardTypes';
 
 // The room rules travel as ONE object in both directions (create body and
@@ -63,6 +64,9 @@ export type ServerEvents = {
     bonusRoll: boolean;
     currentTurn: PlayerColor;
     forfeited?: boolean;
+    // The authoritative plan for this roll. Every client plays this one; the value,
+    // legal moves and turn remain the engine's alone.
+    roll: RollPlan;
   }) => void;
   // The settled move. `currentTurn` is the seat the engine left holding the turn (it has already
   // advanced it, kept it on a bonus roll, or left it on the winner), so the reducer takes that seat
@@ -74,10 +78,14 @@ export type ServerEvents = {
   clash_start: (e: ClashStartEvent) => void;
   clash_phase: (e: { phase: ClashPhase; countdownDeadline: number; pressDeadline: number }) => void;
   clash_press: (e: { color: PlayerColor; presses: number }) => void;
-  // The roller caught their spinning die (38.7). Cosmetic: it carries the seat and nothing
-  // else, so every client plays the same acute branch and no face or landing moves. A
-  // client that receives it after its own flop has begun simply does not branch.
-  dice_tapped: (e: { color: PlayerColor }) => void;
+  // The roller caught their spinning die. The payload names the roll and carries the
+  // roller's absolute accepted flop count, so every watcher applies the same branch.
+  dice_tapped: (e: {
+    color: PlayerColor;
+    rollId: string;
+    elapsedMs: number;
+    flops: number;
+  }) => void;
   clash_result: (e: {
     cardId?: string;
     winner: PlayerColor;
@@ -128,9 +136,9 @@ export type ServerEvents = {
 export type ClientEvents = {
   join_game: (gameId: string, color: PlayerColor, userId?: string, displayName?: string) => void;
   roll_dice: () => void;
-  // The die was caught mid-spin (38.7). A cosmetic relay: the room plays the same branch,
-  // and nothing about the face or the landing is asserted. No ack.
-  dice_tapped: () => void;
+  // The die was caught mid-spin. The payload names the roll and the absolute flop count
+  // the fit rule accepted; a cosmetic relay, with no ack and no state change.
+  dice_tapped: (e: { rollId: string; elapsedMs: number; flops: number }) => void;
   move_piece: (pieceId: string) => void;
   // Decline the armed Wall Breaker exit that is holding the turn: the token
   // stays in hand, the dice are spent and the turn passes.

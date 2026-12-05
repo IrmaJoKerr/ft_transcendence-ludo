@@ -229,7 +229,7 @@ Bots never act on their own. The `SocketServer` tells them when to play:
 ```text
 game_started  → botScheduler.schedule(gameId, BOT_THINK_MS)                  // 500 ms thinking pause
 piece_moved   → botScheduler.schedule(gameId, walk + BOT_THINK_MS + overlay) // the walk, then what the room paints
-dice_rolled   → if no legal moves → botScheduler.schedule(gameId, DICE_ROLL_ANIM_MS + BOT_THINK_MS) // 750 + 500
+dice_rolled   → if no legal moves → botScheduler.schedule(gameId, roll.totalMs + BOT_THINK_MS) // 3100/2000 + 500
 ```
 
 `walk` is `path.length * BOT_MOVE_STEP_MS` (220), and `overlay` is what the clients paint **after** the walk, which is

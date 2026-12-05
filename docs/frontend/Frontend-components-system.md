@@ -78,7 +78,7 @@ The shared components are reusable UI (user interface) building blocks used on s
 | [`src/components/MarkdownViewer.tsx`](../../frontend/src/components/MarkdownViewer.tsx) | Renders the markdown legal documents |
 | [`src/components/CyberModal.tsx`](../../frontend/src/components/CyberModal.tsx) | Cyber-styled modal base (`CyberButton`, `CyberModal`) used for confirmations and dialogs |
 | [`src/components/ControlsSettingsModal.tsx`](../../frontend/src/components/ControlsSettingsModal.tsx) | The in-game controls popover (`pages/Game/Game.tsx`): three key rows (dice, select piece, goal count), then the four preferences in the dock's own running order (language, auto-close, master audio, theme) on the `LegalModal` shell, 340 px wide, closed by the backdrop or Escape; only the rows scroll (`calc(100dvh - 2rem)`, `overflowY: auto`) and the audio switch is a row in the middle of them, at the dock's third position, rather than a fixed footer |
-| [`src/components/GameRulesModal/`](../../frontend/src/components/GameRulesModal/index.ts) | The ten-page rules deck, on `CyberModal`: the tab strip (`rulesTab0..9`), NEXT PAGE on pages 0-8 and BACK TO FIRST PAGE on the last, copy from `gameExtra.rulesPage*`, and a 700 Hz beep on each turn. The last page's button returns the deck to page 0 and leaves it open, so CLOSE, Escape and the backdrop are the only exits; `closeModal()` also zeroes the page, so every open: from the game's GAME RULES button or from the lobby's: starts at the objective and no caller has to know about the counter. The panel is `min(1200px, calc(100vw - 3rem))` wide and the page column fills it up to 1140 px. The page column is capped at `calc(100vh - 300px)` with its own `overflowY: 'auto'` and `scrollbarGutter: 'stable'`, and carries `key={rulesPage}` so the scroll returns to the top on every turn: pages 7, 9 and 10 are taller than a 900 px window, and uncapped they grew the centred `CyberModal` box to 1020 px and pushed its footer: CLOSE and NEXT PAGE: 86 px below the fold. The cap lives here and not in `CyberModal`, whose confirm dialogs want no scroll area. It is the only rules surface: there is no second deck and no diagram component |
+| [`src/components/GameRulesModal/`](../../frontend/src/components/GameRulesModal/index.ts) | The ten-page rules deck, on `CyberModal`: the tab strip from the semantic `rulesTab*` keys, NEXT PAGE on pages 0-8 and BACK TO FIRST PAGE on the last, copy from the semantic `gameExtra.rules*` keys, and a 700 Hz beep on each turn. The last page's button returns the deck to page 0 and leaves it open, so CLOSE, Escape and the backdrop are the only exits; `closeModal()` also zeroes the page, so every open: from the game's GAME RULES button or from the lobby's: starts at the objective and no caller has to know about the page ID. The panel is `min(1200px, calc(100vw - 3rem))` wide and the page column fills it up to 1140 px. The page column is capped at `calc(100vh - 300px)` with its own `overflowY: 'auto'` and `scrollbarGutter: 'stable'`, and carries `key={activePage.id}` so the scroll returns to the top on every turn: the last four pages are taller than a 900 px window, and uncapped they grew the centred `CyberModal` box to 1020 px and pushed its footer: CLOSE and NEXT PAGE: 86 px below the fold. The cap lives here and not in `CyberModal`, whose confirm dialogs want no scroll area. It is the only rules surface: there is no second deck and no diagram component |
 | [`src/components/ResultsModal.tsx`](../../frontend/src/components/ResultsModal.tsx) | Post-game results overlay: podium, rank badges, outcome title, return-to-lobby; guest-only Play again, exit label and refusal text |
 | [`src/avatarCache.ts`](../../frontend/src/avatarCache.ts) | Avatar state store, keyed by immutable user id: live `avatar_changed` overrides (`{has, style}`, delivered only to the owner's own clients, so its value is always about this user's own photo), a remount stamp per user, and a `broken` set so a failed photo is not retried |
 | [`src/components/ChatCard/ChatCard.tsx`](../../frontend/src/components/ChatCard/ChatCard.tsx) | The card shell: compact dock slot or portal overlay, optional `sidePanel`, `inert` while a clash runs, and the exported `ChatCardProps`. |
@@ -87,12 +87,11 @@ The shared components are reusable UI (user interface) building blocks used on s
 | [`src/components/ChatCard/ChatCardComposer.tsx`](../../frontend/src/components/ChatCard/ChatCardComposer.tsx) | The one message box, send action, `n / 300` counter and the always-mounted status band below it. |
 | [`src/components/ChatCard/ChatStatusBand.tsx`](../../frontend/src/components/ChatCard/ChatStatusBand.tsx) | The reserved status line under the composer; its height is fixed to the longest string the band can show in every language. |
 | [`src/components/ChatCard/chatCardMetrics.ts`](../../frontend/src/components/ChatCard/chatCardMetrics.ts) | Shared card measurements: width, min/max height, viewport fraction, margin, composer ceiling, preview lines and the INVITE glyph. |
-| [`src/components/GameRulesModal/GameRulesModal.tsx`](../../frontend/src/components/GameRulesModal/GameRulesModal.tsx) | The ten-page rules deck: tab strip, NEXT/BACK TO FIRST, Escape/backdrop close and page reset on every open. |
+| [`src/components/GameRulesModal/GameRulesModal.tsx`](../../frontend/src/components/GameRulesModal/GameRulesModal.tsx) | The ten-page rules deck: the `RULES_PAGES` semantic registry, tab strip, NEXT/BACK TO FIRST, Escape/backdrop close and page reset on every open. |
 | [`src/components/GameRulesModal/RulePage.tsx`](../../frontend/src/components/GameRulesModal/RulePage.tsx) | One header-and-body page card used by the pages that differ only by tone, title and copy. |
-| [`src/components/GameRulesModal/RulesIntroPages.tsx`](../../frontend/src/components/GameRulesModal/RulesIntroPages.tsx) | Rules pages 0-2: objective, setup and the turn/roll basics. |
-| [`src/components/GameRulesModal/RulesBoardPages.tsx`](../../frontend/src/components/GameRulesModal/RulesBoardPages.tsx) | Rules pages covering the board, track, safe stars, home lanes and goal. |
-| [`src/components/GameRulesModal/RulesModePages.tsx`](../../frontend/src/components/GameRulesModal/RulesModePages.tsx) | Rules pages covering clash mode, room rules and the Wall Breaker hand. |
-| [`src/components/GameRulesModal/rulesPageData.ts`](../../frontend/src/components/GameRulesModal/rulesPageData.ts) | `LAST_RULES_PAGE` and the ten tab-label keys. |
+| [`src/components/GameRulesModal/RulesIntroPages.tsx`](../../frontend/src/components/GameRulesModal/RulesIntroPages.tsx) | The objective, six and capture page components. |
+| [`src/components/GameRulesModal/RulesBoardPages.tsx`](../../frontend/src/components/GameRulesModal/RulesBoardPages.tsx) | The home, star and blockade/wall page components. |
+| [`src/components/GameRulesModal/RulesModePages.tsx`](../../frontend/src/components/GameRulesModal/RulesModePages.tsx) | The clash, wall breaker, free exit and no-safe-zones page components. |
 | [`src/components/NavGlyphs.tsx`](../../frontend/src/components/NavGlyphs.tsx) | The rail's six marks on one 24-unit stroked grid: home, board, profile, friends, channel and chat. |
 | [`src/components/NotificationToast/NotificationToasts.tsx`](../../frontend/src/components/NotificationToast/NotificationToasts.tsx) | The toast container that lays out live cards. |
 | [`src/components/NotificationToast/NotificationDigest.tsx`](../../frontend/src/components/NotificationToast/NotificationDigest.tsx) | The boot digest: one frozen card per page load, built from the unread handshake snapshot. |
@@ -163,11 +162,11 @@ the same cell in viewport coordinates for the clash card's dim copy.
 type DieProps = {
   value: number;                // 1-6, the face the engine sent; the die rests on it
   rolling?: boolean;            // true while a roll's acts play
-  startAt?: number | null;      // performance.now() when this device's roll began;
-                                //   null for a roll this device only watches
-  spinMs?: number;              // the spin this roll drew (DICE_SPIN_MAX_MS by default,
-                                //   the ceiling, for a roll nobody here started)
+  startAt?: number | null;      // performance.now() when this roll began;
+                                //   null only before the first frame of a watched roll
+  plan?: RollPlan | null;       // the authoritative plan, frozen at ACCEL's boundary
   tappedAt?: number | null;     // the catch's own instant, null until the die is caught
+  tappedFlops?: number | null;  // the roller's absolute accepted flop count
 }
 ```
 
@@ -180,13 +179,13 @@ come from `common/src/timing.constants.ts`: ACCEL tips the die off the face it i
 onto a corner: a body diagonal, `atan(√2)` of lean and a corner's own 45° across, half a turn already
 on it: SPIN turns it there in four beats with a lean that decays beat by beat, which is the nutation
 a top reads as, and then SLOWDOWN finishes the spin on a whole turn and drops it onto an edge, or
-ACUTE takes the spin two turns further and its three-quarter slowdown does the same when `tappedAt`
-falls inside SPIN; either way FLOP flops it over one, two or three edges. The tail is planned
-BACKWARDS from the face the engine sent: the die is balanced one tip short of the face it has to fall
-towards: so its last flop is the settle, the face is never left mid-turn, and the count only decides
-how many faces are seen on the way there. How many flops and which way is the component's own draw,
-because the tail's length is `DICE_FLOP_MS` whatever it draws and nothing outside the file reads it.
-There is no `brakeTo` and no near-miss face: the faces never move, the cube does.
+ACUTE takes the spin further and its three-quarter slowdown does the same when `tappedAt` falls inside
+SPIN; either way FLOP flops it over the plan's edges. The tail is planned BACKWARDS from the face the
+engine sent: the die is balanced one tip short of the face it has to fall towards, so its last flop is
+the settle and the face is never left mid-turn. The count, direction and each flop's length all come
+from `plan.flops`; zero is a real shape with no edge pose, settling on the face at the end of SLOWDOWN.
+`spinTurns` scales both the angle and the rattle's tick count. `Die` draws no flops of its own. There is
+no `brakeTo` and no near-miss face: the faces never move, the cube does.
 
 **The faces are the era's.** Two modules draw them, `diceParts70.ts` and `diceParts80.ts`, the pair
 `styles/themes/retro70/pieces` and `retro80/pieces` already set: each returns a flat list of `DicePart`s (a
@@ -207,8 +206,9 @@ literal.
 `utils/audio/audio.ts`), and every cue is scheduled off the plan that turns the cube: a tick per quarter
 turn of SPIN, a flop per landing of the tail, and the settle on the last one, which is the landing.
 The era is passed as an argument, and no cue adds a length the acts do not already have: the tick's
-spacing is `spinMs / 16`, the flops are `DICE_FLOP_MS`'s own shares. A replan (a catch, or the face
-arriving mid-spin) only voices the instants still ahead, so a caught roll never replays its rattle.
+spacing is `spinMs / (4 × spinTurns)`, and the flops use the plan's own `flops.lengths`. A replan (a
+catch, or the face arriving mid-spin) only voices the instants still ahead, so a caught roll never
+replays its rattle.
 
 The whole turn is behind the stylesheet's `prefers-reduced-motion` gate (`.die-cube`). The
 component's own box is the die at rest (`SIZE`, 80 px), and the plate it turns on belongs to the

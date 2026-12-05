@@ -1,4 +1,4 @@
-// ── Geometry ─────────────────────────────────────────────────────────────────
+// ─── GEOMETRY ───
 // One fixed stage for every act and both cards (D28): the box never changes size, only
 // what is drawn in it and where each act's centre falls.
 export const VB_W = 240;
@@ -93,6 +93,6 @@ export const starAt = (cx: number, cy: number, r = 9) =>
 
 // One ring of the dome, r units out from its centre: a half circle standing on the ground
 // line, which is as much curvature as a card of this size can read. Gentler or flatter is
-// allowed — it is a fitting value and not a shape ruling (25.3 rule 5).
+// allowed: it is a fitting value and not a shape ruling (25.3 rule 5).
 export const shieldCurve = (r: number) =>
   `M ${DOME_CX - r} ${GROUND_Y} A ${r} ${r} 0 0 1 ${DOME_CX + r} ${GROUND_Y}`;

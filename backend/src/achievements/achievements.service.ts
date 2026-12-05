@@ -69,11 +69,8 @@ export class AchievementsService {
       }
     }
 
-    // Per-game rules: evaluate the row just written, or (silent backfill) run a
-    // retroactive loop over the retained matches so history can unlock them too.
-    // What the trim costs: only the newest 50 rows are here, so a backfill on an old
-    // account cannot see further back. Per-game flags are evaluated at match end
-    // anyway, so the loss is confined to `POST /check` on a long-standing account.
+    // Per-game rules evaluate the row just written, or a retained match during backfill.
+    // Backfill sees only the newest 50 rows; match-end already evaluates every new row.
     const perGameRules = ACHIEVEMENT_RULES.filter((r) => r.type === 'per-game');
     if (row) {
       for (const rule of perGameRules) {
@@ -165,10 +162,8 @@ export class AchievementsService {
     if (!user) return {};
 
     const counts = await this.computeLifecycleCounts(effectiveUserId);
-    // The newest retained match is what the per-game progress bars report, and it is
-    // also the row the "closest to unlocking" numbers come from. Absent (no match
-    // yet) reads as 0 progress, never as an error. Only a completed match counts: an
-    // abandoned row is a seat that left, and its tallies are not progress.
+    // The newest retained match supplies the progress bars and the closest unlock.
+    // No match reads as 0; an abandoned row does not count as progress.
     const latestMatch = await this.prisma.db.matchHistory.findFirst({
       where: { user_id: effectiveUserId, status: 'COMPLETED' },
       orderBy: { playedAt: 'desc' },

@@ -64,7 +64,13 @@ function Yard({
 }) {
   const { t } = useTranslation();
   const col = COL[ck];
+  // Each locale owns the whole seat label ("RED PRISON", "PRISON ROUGE",
+  // "PENJARA MERAH"). Split it at its first space so the translation keeps its
+  // own word order on the two lines instead of forcing a colour-first order.
   const label = t(`board.${ck}Prison`);
+  const splitAt = label.indexOf(' ');
+  const labelFirstLine = splitAt === -1 ? label : label.slice(0, splitAt);
+  const labelSecondLine = splitAt === -1 ? '' : label.slice(splitAt + 1);
   return (
     <div
       style={{
@@ -80,6 +86,7 @@ function Yard({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'space-between',
+        containerType: 'inline-size',
       }}
     >
       <div
@@ -87,27 +94,37 @@ function Yard({
           width: '100%',
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center',
+          alignItems: 'flex-start',
+          gap: 4,
         }}
       >
         <span
           style={{
-            fontSize: '0.62rem',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-start',
+            flexShrink: 0,
+            fontSize: 'clamp(6.5px, 5.6cqw, 0.62rem)',
             fontFamily: 'var(--font-mono)',
             fontWeight: 'bold',
             color: col.base,
             letterSpacing: '0.5px',
+            lineHeight: 1.2,
             textShadow: `0 0 6px ${col.base}`,
-            // One line, always: the label sits beside the goal chip in a corner a sixth
-            // of the board wide, and a wrapped seat name pushes the chip off it.
-            whiteSpace: 'nowrap',
+            textTransform: 'uppercase',
+            // Two lines keep the goal chip in the corner; each line stays nowrap
+            // so a long translated seat name cannot wrap into a third line.
           }}
         >
-          // {label}
+          <span style={{ whiteSpace: 'nowrap' }}>// {labelFirstLine}</span>
+          {labelSecondLine && (
+            <span style={{ whiteSpace: 'nowrap', paddingLeft: '2em' }}>{labelSecondLine}</span>
+          )}
         </span>
         <span
           style={{
-            fontSize: '0.62rem',
+            flexShrink: 0,
+            fontSize: 'clamp(6.5px, 5.6cqw, 0.62rem)',
             fontFamily: 'var(--font-mono)',
             fontWeight: 'bold',
             color: goalCount > 0 ? 'var(--state-on)' : '#ffffff',

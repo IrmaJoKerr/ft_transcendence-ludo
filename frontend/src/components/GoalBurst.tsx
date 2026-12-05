@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { GOAL_BURST_MS } from '../game/timing';
 // The starburst's three keyframes, injected once however many copies are mounted. The
 // durations stay in the inline `animation` strings, so `GOAL_BURST_MS` is the single
-// source for how long the arrival lasts — the same arrangement `CaptureBurst` uses.
+// source for how long the arrival lasts: the same arrangement `CaptureBurst` uses.
 const KEYFRAMES_ID = 'goal-burst-keyframes';
 
 function ensureKeyframes() {
@@ -48,7 +48,7 @@ const RAYS = [
   { angle: 330, len: 32 },
 ];
 
-// The goal's starburst — twelve rays, a hot core and one shock ring — drawn around a 0×0 anchor at
+// The goal's starburst (twelve rays, a hot core and one shock ring) drawn around a 0×0 anchor at
 // its parent's origin, so the caller decides where on screen it goes (32.5).
 export function GoalBurst({ color }: { color: string }) {
   useEffect(ensureKeyframes, []);

@@ -65,7 +65,7 @@ export type MatchHistoryRow = {
   gameModes: RoomRules | null;
   color: string;
   // 1 on the winning row, 2 on every other: the engine records no placement, so this is a win/loss
-  // bit and never a podium. A `rank` that is not 1 on a completed row is a loss — not "second" —
+  // bit and never a podium. A `rank` that is not 1 on a completed row is a loss (not "second")
   // because the only seat that finished is the one that brought its fourth piece home.
   rank: number | null;
   // COMPLETED or ABANDONED (M5). A win is `rank === 1` on a completed row; an
@@ -121,6 +121,13 @@ export type MatchHistory = {
 // How many rows a history page asks for. The backend keeps the newest 50, so three
 // pages have somewhere to go.
 export const HISTORY_PAGE_SIZE = 20;
+
+// One achievement's server report: absent until the account touches it, which is
+// why `getAchievementReport` returns `undefined` rather than a zeroed row.
+export type AchievementReport = { unlocked: boolean; progress: number; target: number };
+
+// The backend sends one report per key the account has touched.
+export type AchievementsResponse = Record<string, AchievementReport>;
 
 export type Friend = {
   id: string;

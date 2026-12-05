@@ -21,9 +21,9 @@ function logMoveOutcome(state: GameState, result: MoveResult, attackerWon: boole
   if (!victim || victim === result.color) return [];
   const defenderCount = result.defenderCount ?? ids.length;
   if (!attackerWon) {
-    // The attack lost: the mover went home, so this is a repulse, not a capture. The
-    // line names a wall when the square stood two or more defenders (nothing was broken
-    // — `wallBroken` is false on this branch by definition).
+    // The attack lost: the mover went home, so this is a repulse, not a capture. The line
+    // names a wall when the square stood two or more defenders. `wallBroken` is false on
+    // this branch by definition.
     const wall = defenderCount >= 2;
     return [
       pushLog(state, {

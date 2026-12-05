@@ -109,6 +109,9 @@ interface CyberModalProps {
   isDanger?: boolean;
   closeOnProceed?: boolean;
   panelStyle?: CSSProperties;
+  // The timed full-panel glitch. Reading surfaces such as the rules deck turn it
+  // off; confirmations keep the base modal's default.
+  glitch?: boolean;
 }
 
 export function CyberModal({
@@ -126,6 +129,7 @@ export function CyberModal({
   isDanger = false,
   closeOnProceed = true,
   panelStyle,
+  glitch = true,
 }: CyberModalProps) {
   const [mounted, setMounted] = useState(isOpen);
   const [isOpenActive, setIsOpenActive] = useState(false);
@@ -145,14 +149,18 @@ export function CyberModal({
       });
 
       // Glitch timing choreography
-      const kickOffGlitch = () => {
-        setIsGlitching(true);
-        setTimeout(() => setIsGlitching(false), 1600);
-        const nextInterval = Math.random() * 8000 + 4000;
-        glitchTimerRef.current = setTimeout(kickOffGlitch, nextInterval);
-      };
+      if (glitch) {
+        const kickOffGlitch = () => {
+          setIsGlitching(true);
+          setTimeout(() => setIsGlitching(false), 1600);
+          const nextInterval = Math.random() * 8000 + 4000;
+          glitchTimerRef.current = setTimeout(kickOffGlitch, nextInterval);
+        };
 
-      glitchTimerRef.current = setTimeout(kickOffGlitch, 1500);
+        glitchTimerRef.current = setTimeout(kickOffGlitch, 1500);
+      } else {
+        setIsGlitching(false);
+      }
     } else {
       setIsOpenActive(false);
       if (glitchTimerRef.current) clearTimeout(glitchTimerRef.current);
@@ -166,7 +174,7 @@ export function CyberModal({
       if (timerRef.current) clearTimeout(timerRef.current);
       if (glitchTimerRef.current) clearTimeout(glitchTimerRef.current);
     };
-  }, [isOpen]);
+  }, [isOpen, glitch]);
 
   const handleCancel = useCallback(() => {
     retroAudio.playCyberReject();
@@ -211,7 +219,7 @@ export function CyberModal({
     <div
       className={CYBER_MODAL_OVERLAY}
       data-modal-state={isOpenActive ? 'open' : 'closed'}
-      data-glitching={isGlitching ? 'true' : 'false'}
+      data-glitching={glitch && isGlitching ? 'true' : 'false'}
       onClick={handleCancel}
     >
       <div className={CYBER_MODAL_BOX} style={panelStyle} onClick={(e) => e.stopPropagation()}>
@@ -232,15 +240,17 @@ export function CyberModal({
             </div>
 
             {/* Glitch Keyframe Overlay */}
-            <div className={CYBER_MODAL_GLITCH} aria-hidden="true">
-              <h2 className={CYBER_MODAL_H2}>
-                <span className={CYBER_MODAL_H2_SPAN}>{title}</span>
-              </h2>
-              <div className={CYBER_MODAL_BODY_TEXT}>
-                {typeof message === 'string' ? <p>{message}</p> : message}
-                {subMessage && <p>{subMessage}</p>}
+            {glitch && (
+              <div className={CYBER_MODAL_GLITCH} aria-hidden="true">
+                <h2 className={CYBER_MODAL_H2}>
+                  <span className={CYBER_MODAL_H2_SPAN}>{title}</span>
+                </h2>
+                <div className={CYBER_MODAL_BODY_TEXT}>
+                  {typeof message === 'string' ? <p>{message}</p> : message}
+                  {subMessage && <p>{subMessage}</p>}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className={CYBER_MODAL_ACTIONS}>
               <CyberButton

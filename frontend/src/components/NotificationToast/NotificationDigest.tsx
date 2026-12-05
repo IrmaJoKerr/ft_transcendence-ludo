@@ -43,7 +43,7 @@ export function NotificationDigest({
   }, [report, notifAutoClose]);
 
   // One press, two ways in: the header is a `role="button"` div, so a click and Enter
-  // are the same gesture and get the same note — the one the bell plays when it opens
+  // are the same gesture and get the same note: the one the bell plays when it opens
   // (720), because this opens that bell.
   const openPanel = () => {
     retroAudio.playUiBeep(720, 0.05);
