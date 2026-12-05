@@ -14,7 +14,7 @@ export type ColorKey = keyof typeof COL;
 export const SEAT_COLORS: ColorKey[] = ['blue', 'red', 'green', 'yellow'];
 
 // The picker's 2×2 in board-quadrant order (row-major): red and green on top,
-//  blue and yellow below — the corners the board draws. Display geometry only:
+//  blue and yellow below: the corners the board draws. Display geometry only:
 //  turn order is `SEAT_COLORS`.
 export const BOARD_QUADRANTS: ColorKey[] = ['red', 'green', 'blue', 'yellow'];
 

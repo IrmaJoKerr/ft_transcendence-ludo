@@ -147,9 +147,8 @@ export class SocketHandlers {
   }
 
   // 'dice_tapped' event: the roller caught their spinning die. A cosmetic relay on the
-  // pattern `clash_press` sets. The payload names the roll and the roller's accepted flop
-  // count, so every watcher applies the same branch; the server reads no state and takes no
-  // game lock. A malformed or unbound tap asserts nothing.
+  // `clash_press` pattern: the payload names the roll and accepted flop count, so watchers
+  // apply the same branch. The server reads no state and takes no game lock.
   handleDiceTap(socket: GameSocket, tap: unknown): void {
     const gameId = socket.data.gameId;
     const color = socket.data.playerColor;
@@ -317,10 +316,9 @@ export class SocketHandlers {
     void (async () => {
       try {
         await this.engine.startReconnectGrace(gameId, color, this.notifyAbort);
-        // Settle a mid-clash disconnect at once (higher meter wins, ties go to the
-        // attacker) instead of freezing the QTE for the grace window. `color` is the
-        // seat that left, so R1 keeps the abandoned round from going to it. This runs
-        // after startReconnectGrace released the lock; the resolve takes it again.
+        // Settle a mid-clash disconnect at once (higher meter wins, ties go to the attacker)
+        // instead of freezing the QTE for the grace window. `color` is the seat that left, so
+        // R1 keeps the abandoned round from going to it.
         await this.engine.resolveClashOnDisconnect(gameId, color);
       } catch (error) {
         console.error('Disconnect handler error:', error);

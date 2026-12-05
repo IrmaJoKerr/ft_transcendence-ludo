@@ -83,10 +83,9 @@ export function useGameFx({
   const goalFxEndsAtRef = useRef<number | null>(null);
   const goalFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const captureFxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The move's own settle timer. It MUST be separate from `captureFxTimerRef`: the
-  // clash-card handoff below replaces the burst timer, and when both lived in one ref
-  // that replacement cancelled the only callback that lowered `isMovingPiece`, leaving
-  // the turn pill and ROLL gated forever after a capture card.
+  // The move's own settle timer. It must stay separate from `captureFxTimerRef`: when
+  // both shared one ref, the clash-card handoff replaced the callback that lowered
+  // `isMovingPiece`, leaving the turn pill and ROLL gated forever.
   const moveSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The board burst a clash card is holding back: set when the settling move lands,
   // fired `CAPTURE_FX_AFTER_CARD_MS` after the card goes (see the `view.clash` effect).
@@ -96,7 +95,6 @@ export function useGameFx({
   // (i.e. not while piece is stepping, capture animation is running, or dice is rolling)
   useEffect(() => {
     if (!isMovingPiece && !animatingPiece && !captureFx && !isRolling) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the turn display waits for the move and roll animations
       setDisplayedTurn(view.currentTurn);
     }
   }, [view.currentTurn, isMovingPiece, animatingPiece, captureFx, isRolling]);
@@ -118,7 +116,7 @@ export function useGameFx({
       setTurnSwapNotice(t('game.turnSwapNotice', { name: nextName, color: translatedColor }));
       // Restarted, not merely scheduled: a bot can hand the turn on inside the window, and
       // the second swap's line is the one worth reading. `TURN_SWAP_NOTICE_MS` (not 700) is
-      // the dwell — the line is 60 characters at 0.82rem and was leaving mid-sentence.
+      // the dwell: the line is 60 characters at 0.82rem and was leaving mid-sentence.
       if (turnSwapNoticeTimerRef.current) clearTimeout(turnSwapNoticeTimerRef.current);
       turnSwapNoticeTimerRef.current = setTimeout(() => {
         turnSwapNoticeTimerRef.current = null;
@@ -156,7 +154,7 @@ export function useGameFx({
   const [roomClock, setRoomClock] = useState(() => Date.now());
   useEffect(() => {
     if (view.closesAt == null) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the countdown baseline before the interval starts
+
     setRoomClock(Date.now());
     const id = setInterval(() => setRoomClock(Date.now()), 1000);
     return () => clearInterval(id);
@@ -242,4 +240,3 @@ export function useGameFx({
     roomClosesLabel,
   };
 }
-

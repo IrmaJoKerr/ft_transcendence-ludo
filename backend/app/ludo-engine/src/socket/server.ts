@@ -456,10 +456,9 @@ export class SocketServer {
         this.handlers.handleUpdateModifiers(socket, rules);
       });
 
-      // The room's channel (M3). `chat:send` carries the line and an ack that says
-      // whether it went and, if not, why; `chat:history` is pushed to this socket on
-      // join, so there is no client-side request for it. Guests are outside both: a
-      // guest room has no channel, and the allow-list above already refuses them.
+      // The room's channel (M3). `chat:send` carries the line and an ack that says whether
+      // it went and why not; `chat:history` is pushed on join, so no client requests it.
+      // Guests are outside both: their room has no channel and the allow-list refuses them.
       socket.on('chat:send', (text: unknown, ack?: (reply: unknown) => void) => {
         void this.roomChat?.send(socket, text, ack);
       });

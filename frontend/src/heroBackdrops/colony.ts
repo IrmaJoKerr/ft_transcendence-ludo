@@ -114,7 +114,7 @@ export function paintColony(
     }
   }
 
-  // 2. What the picture cannot have: stones and streaks, in its own band — and behind the window's
+  // 2. What the picture cannot have: stones and streaks, in its own band, and behind the window's
   // frame rather than over it.
   const still = state.plateImg;
   const placed = still?.complete && still.naturalWidth > 0 ? still : null;

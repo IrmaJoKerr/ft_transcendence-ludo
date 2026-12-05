@@ -56,7 +56,7 @@ export function useGameLayoutFit({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia(DESKTOP_LAYOUT_QUERY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     setCornerBanner(mq.matches);
     const sync = () => setCornerBanner(mq.matches);
     mq.addEventListener('change', sync);
@@ -78,7 +78,6 @@ export function useGameLayoutFit({
   // mode change; the dependency list re-attaches it when a row mounts.
   useLayoutEffect(() => {
     if (!fittedLayout) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFitHeights((prev) =>
         prev.header === 0 && prev.controls === 0 && prev.actions === 0
           ? prev
@@ -154,22 +153,11 @@ export function useGameLayoutFit({
       Math.max(0.8, Math.min(window.innerWidth / width, window.innerHeight / height)),
     );
     setFitZoom((prev) => (Math.abs(prev - factor) < 0.001 ? prev : factor));
-  }, [
-    fittedLayout,
-    fitHeights,
-    fitPass,
-    status,
-    clashMode,
-    isGameEnded,
-    mode,
-  ]);
+  }, [fittedLayout, fitHeights, fitPass, status, clashMode, isGameEnded, mode]);
 
-  // The fitted height cap is the viewport less the wrapper's vertical padding
-  // (8 + 8), the header's 6 px bottom margin, the controls and action stacks' 6 px
-  // top margins, and a 4 px subpixel guard. The board is square, so this cap is also
-  // its width. `max()` is the board's 480 px floor: the measured rows give up their
-  // air first, and only below 480 px does the fitted room use its existing
-  // whole-layout zoom.
+  // The fitted height is the viewport minus padding, margins and a 4 px guard; the board
+  // is square, so this is also its width. The 480 px floor makes the measured rows give up
+  // their air first; below it, the whole layout zooms instead.
   const fitChrome = 38;
   const boardCap = fittedLayout
     ? `max(${MIN_FIT_BOARD_PX}px, min(650px, calc(100dvh - ${fitHeights.header}px - ${fitHeights.controls}px - ${fitHeights.actions}px - ${fitChrome}px)))`
@@ -179,7 +167,6 @@ export function useGameLayoutFit({
   const boardMarginRight = fittedLayout
     ? `max(0px, calc((${boardSlack} - ${rosterOverhang}px + var(--game-gap)) / 2))`
     : undefined;
-
 
   return {
     fittedLayout,

@@ -42,7 +42,7 @@ export const CAPTURE_CARD_GRACE_MS = 150; // the roll guard's slack past the car
 // One overlay per goal, chosen by the effects rule, then the result modal's own beat.
 export const GOAL_FX_MS = 900; // the confetti: the whole celebration with the card off
 export const GOAL_CARD_MS = 1100; // the ramp card's hold, before its fade
-export const GOAL_CARD_FADE_MS = 300; // the panel's own fade — the lever if 1400 reads long
+export const GOAL_CARD_FADE_MS = 300; // the panel's own fade, the lever if 1400 reads long
 export const GOAL_CARD_TOTAL_MS = GOAL_CARD_MS + GOAL_CARD_FADE_MS; // the card: 1.4 s
 
 // --- the turn animation --------------------------------------------------------
@@ -51,18 +51,15 @@ export const GOAL_CARD_TOTAL_MS = GOAL_CARD_MS + GOAL_CARD_FADE_MS; // the card:
 export const MOVE_STEP_ANIM_MS = 180; // one board step of the path animation
 
 // --- the die's acts ------------------------------------------------------------
-// Accelerate, draw the spin, then slow and flop; a tap uses an acute branch.
-// These are the acts every plan is made of. A roll's actual spin and flop lengths are
-// resolved into its `RollPlan`, so two rolls can share the acts but not their totals.
+// Every plan uses these acts; a roll's own spin and flop totals go into its `RollPlan`.
 export const DICE_ACCEL_MS = 320; // flat, then onto its axis, from the face already showing
 export const DICE_ACUTE_MS = 760; // a tap's own act, fixed, so the tap always reads
 export const DICE_SLOWDOWN_MS = 560; // the standard slowdown into the flop
 export const DICE_ACUTE_SLOWDOWN_MS = Math.round(DICE_SLOWDOWN_MS * 0.75); // the tapped one: 420
 
 // --- the per-roll plan ---------------------------------------------------------
-// One plan per roll: the engine draws the spin, flop count, direction and lengths,
-// then broadcasts them on `dice_rolled`. The flop budget comes out of the spin, so a
-// roll's total is fixed whatever it drew.
+// One plan per roll: the engine draws it and broadcasts it on `dice_rolled`. The flop
+// budget is carved out of the spin; see docs/Constant-list.md for fields and rationale.
 export const DICE_PLAN_VERSION = 1;
 export const DICE_PLAN_HUMAN_TOTAL_MS = 3100; // a human roll: 320 + spin + 560 + 200 * flops
 export const DICE_PLAN_PVE_BOT_TOTAL_MS = 2000; // the watched PvE bot roll, gated to `isBot`

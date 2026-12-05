@@ -53,8 +53,7 @@ export interface GameEndPayload {
   // without one: every seat keeps a row, but nobody scores.
   status?: 'completed' | 'abandoned';
   // The room's channel (M3): every line and the ledger that says which pair fell out
-  // when. One payload serves the whole room — the write below cuts it per seat, so a
-  // row holds exactly what that player was shown.
+  // when. One payload serves the room; the write below cuts it per seat.
   chat?: GameChatPayload;
   blocks?: GameChatBlock[];
 }
@@ -108,11 +107,8 @@ export class MatchPostgameService {
     const seatColors = seatColorsByUserId(matchData);
 
     // R21: /end is a completion pass, never an early close. A room is over when the
-    // engine declared a winner (`state.status === 'finished'`) or when it closed the
-    // room itself (the ABORTED marker closeRoom writes first). An engine state that
-    // is genuinely gone falls through instead: a Redis restart mid-game is exactly
-    // the case whose result must still land, and the start stamp below is what is
-    // left to prove the game was played.
+    // engine declared a winner or closed it. A vanished engine state falls through:
+    // a Redis restart mid-game must still land, and the start stamp proves it played.
     const engineState = await readEngineState(this.redis, gameId);
     const engineOver = engineState?.status === 'finished';
     const roomOver = ENDED_MATCH_STATUSES.includes(matchData.status);
@@ -149,11 +145,9 @@ export class MatchPostgameService {
         participants.length,
     };
 
-    // The seats the room says are bots never reach a row, a rating or the
-    // leaderboard. The engine already reports human seats only
-    // (result-submitter.ts drops a seat whose state flag says bot); this is the
-    // backend's own answer to the same question, from the same flag, so a payload
-    // that carries a bot seat is filtered here instead of trusted.
+    // Bot seats never reach a row, a rating or the leaderboard. The engine already
+    // reports human seats only; this filters by the same room flag, so a payload that
+    // carries a bot seat is not trusted.
     const botColors = botSeatColors(matchData);
     const humans = participants.filter((p) => !botColors.has(p.color.toLowerCase()));
     if (humans.length !== participants.length) {
@@ -162,10 +156,8 @@ export class MatchPostgameService {
       );
     }
 
-    // The seats that already hold a row: an abandoned seat's own row, written when
-    // it left. This is the read that makes /end a completion pass instead of a
-    // second full report. Those seats are skipped (the data would refuse a second
-    // row anyway) and their statuses mark the snapshot's abandoned seats.
+    // Seats that already hold a row: an abandoned seat's own row, written when it left.
+    // They are skipped, and their statuses mark the snapshot's abandoned seats.
     const existingRows = await this.prisma.db.matchHistory.findMany({
       where: { game_id: gameId },
       select: { user_id: true, color: true, rank: true, status: true },
@@ -173,10 +165,8 @@ export class MatchPostgameService {
     const recordedSeats = new Set(existingRows.map((row) => row.user_id));
     const pending = humans.filter((seat) => !recordedSeats.has(seat.userId));
 
-    // A PvE game has a single human (its opponents are bots, which leave no rows),
-    // while a PvP room always finishes with two or more, so fewer finishing humans
-    // means a seat went missing. A seat already on record counts: a trio that lost
-    // one seat still reports the two that finished, and the third holds its own row.
+    // A PvE game has one human and bots leave no rows, while a PvP room finishes with two
+    // or more. A seat already on record counts, so a trio that lost one still reports two.
     if (gameType === 'PVP' && humans.length + existingRows.length < 2) {
       throw new BadRequestException({
         code: 'MATCH_END_PVP_MIN_PLAYERS',
@@ -184,12 +174,9 @@ export class MatchPostgameService {
       });
     }
 
-    // The accounts behind the reported seats, fetched once: `user_id` is a foreign
-    // key, so a seat without a row can own neither a result nor a rating, and the
-    // transaction below must not try. This is the second half of the bot rule too: a
-    // bot has no User row, so even a bot id that survived a lost room hash (nothing
-    // flagged, so the filter above let it through) writes nothing. The names come
-    // along for the row's participant snapshot, so no reader has to join again.
+    // The accounts behind the reported seats, fetched once: `user_id` is a foreign key,
+    // so a seat without a row writes nothing. The names travel with the snapshot, so no
+    // reader has to join again.
     const accounts = await this.prisma.db.user.findMany({
       where: { id: { in: pending.map((p) => p.userId) } },
       select: {
@@ -235,10 +222,8 @@ export class MatchPostgameService {
       }
     }
 
-    // The row's company line: every seat of the room, bots included, in rank order.
-    // The ranks are the reported ones, plus the recorded ranks of the seats that
-    // left (their row is the only place their place is still written), and the
-    // abandoned seats are flagged from those same rows.
+    // The row's company line: every seat, bots included, in rank order. Ranks come from
+    // the report plus the rows of seats that left; those rows also flag abandoned seats.
     const ranksByColor = new Map(humans.map((p) => [p.color.toUpperCase(), p.rank]));
     const piecesByColor = new Map<string, number>();
     for (const p of humans) {
@@ -257,21 +242,17 @@ export class MatchPostgameService {
       piecesByColor,
     );
 
-    // The participants that actually got a row and a rating, returned by the
-    // transaction: the notification and the friends' refresh below read this list
-    // rather than the reported one. A duplicate delivery that slipped past the read
-    // above is refused here by `@@unique([user_id, game_id])` (P2002), which is the
-    // answer the old `Game.findUnique` guard gave.
+    // The participants that got a row and a rating, returned by the transaction: the
+    // notification and friends refresh below read this list. A duplicate delivery is
+    // refused by the `@@unique([user_id, game_id])` index (P2002).
     let processed: GameEndParticipant[];
     try {
       processed = await this.prisma.db.$transaction(async (tx) => {
         const done: GameEndParticipant[] = [];
 
-        // The career half of a completed match: the rating, the streak and the
-        // lifetime counters. An abandoned report never reaches it, so the no-stats
-        // rule (R19) is one condition, in one place, and a seat that quit can never
-        // score. POINTS CALCULATION : every seat that gets here is a seat the room did
-        // not flag as a bot, with an account to hold the result.
+        // The career half of a completed match: rating, streak and lifetime counters. An
+        // abandoned report never reaches it, so R19's no-stats rule is one condition, in
+        // one place; every seat here has an account and was not flagged as a bot.
         const applyCareer = async (p: GameEndParticipant): Promise<number> => {
           const isWinner = p.rank === 1;
 
@@ -281,10 +262,8 @@ export class MatchPostgameService {
             gameType,
           });
 
-          // The career row, upserted rather than updated: every account is created
-          // with one (auth, then the seeds), so this create only fires after a manual
-          // DELETE, where it heals instead of throwing inside the transaction and
-          // bricking match-end.
+          // Upsert rather than update: every account is created with a career row, so
+          // this create only fires after a manual DELETE, where it heals instead of throwing.
           const before = await tx.playerStats.upsert({
             where: { user_id: p.userId },
             create: { user_id: p.userId },
@@ -313,10 +292,8 @@ export class MatchPostgameService {
               losses: isWinner ? undefined : { increment: 1 },
               humanWins: gameType === 'PVP' && isWinner ? { increment: 1 } : undefined,
               botWins: gameType === 'PVE' && isWinner ? { increment: 1 } : undefined,
-              // pveGameStreak: PVE increments (any rank), PVP resets to 0.
-              // pvpGameStreak is its mirror, so each mode's streak is readable
-              // without walking the history. Hotseat never reaches the backend
-              // (demo-and-forget).
+              // pveGameStreak rises in PvE and resets in PvP. pvpGameStreak mirrors it;
+              // hotseat never reaches the backend.
               pveGameStreak: gameType === 'PVE' ? { increment: 1 } : 0,
               pvpGameStreak: gameType === 'PVP' ? { increment: 1 } : 0,
               // Lifetime counters, written even when the room had clash off (where they
@@ -409,10 +386,8 @@ export class MatchPostgameService {
       throw err;
     }
 
-    // Everything below belongs to a completed match, and an abandoned report stops
-    // here: no bell that says you finished a match you did not finish, no achievement
-    // for a game you left, and no friends' push for a rating that never moved (R19's
-    // "the bell says match_abandoned, not match_finished").
+    // Everything below belongs to a completed match; an abandoned report stops here:
+    // no finished bell, no achievement and no friends' push for a rating that never moved.
     if (status === 'completed') {
       // Post-game achievements hook : MUST never fail the game-end request.
       // A failure only logs.
@@ -427,8 +402,8 @@ export class MatchPostgameService {
       });
 
       // The content half of every accepted friend's row (D2): a postgame rating moved,
-      // and the friends' lists carry it. After the transaction, one publish per human
-      // participant — the ones that actually hold a rating.
+      // and the friends' lists carry it. One publish per human participant, after the
+      // transaction; these are the ones that actually hold a rating.
       for (const p of processed) {
         void this.friendshipEvents.publishSubject(p.userId);
       }

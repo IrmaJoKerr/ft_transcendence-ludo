@@ -30,7 +30,7 @@ type Props = {
   result: ClashResult | null;
   myColor: PlayerColor;
   // The room's seats: the result card names the winner in the breach sentence, and this
-  //  is the only place the name can come from — `ResultFx` draws a finished string and
+  //  is the only place the name can come from: `ResultFx` draws a finished string and
   //  never sees a player (25.4).
   players: GameViewState['players'];
   onKeyPress: (key: string, count?: number) => void;
@@ -44,9 +44,9 @@ type Props = {
   animations?: boolean;
 };
 
-// The clash QTE. One overlay serves keyboard and touch: `isMobileOS()` picks the input mechanism
-// (2x2 circles against keydown) and arms the portrait gate, and everything else — phases, meters,
-// result card — is identical on both.
+// The clash QTE. One overlay serves keyboard and touch: `isMobileOS()` picks the input
+// mechanism (2x2 circles against keydown) and arms the portrait gate. Phases, meters and
+// the result card are identical on both.
 export function ClashOverlay({
   clash,
   result,
@@ -243,11 +243,7 @@ export function ClashOverlay({
   const stageWidth = `min(60vw, ${CLASH_STAGE_MAX_PX}px, calc(100vw - ${padsCss} - 2 * ${TOUCH_EDGE_BUFFER}))`;
 
   const plates = (
-    <ClashPlatesHeader
-      clash={clash}
-      defenderIsMe={defenderIsMe}
-      attackerIsMe={attackerIsMe}
-    />
+    <ClashPlatesHeader clash={clash} defenderIsMe={defenderIsMe} attackerIsMe={attackerIsMe} />
   );
 
   return (

@@ -80,7 +80,12 @@ export type ServerEvents = {
   clash_press: (e: { color: PlayerColor; presses: number }) => void;
   // The roller caught their spinning die. The payload names the roll and carries the
   // roller's absolute accepted flop count, so every watcher applies the same branch.
-  dice_tapped: (e: { color: PlayerColor; rollId: string; elapsedMs: number; flops: number }) => void;
+  dice_tapped: (e: {
+    color: PlayerColor;
+    rollId: string;
+    elapsedMs: number;
+    flops: number;
+  }) => void;
   clash_result: (e: {
     cardId?: string;
     winner: PlayerColor;

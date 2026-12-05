@@ -10,7 +10,7 @@ export function offerMechanism(payload: Record<string, unknown>): OfferMechanism
 }
 
 // The word the row prints. The strip has room for the word, the toast's badge has
-// room for six characters — `DUEL`/`INVITE` fit both, and neither is a claim about
+// room for six characters: `DUEL`/`INVITE` fit both, and neither is a claim about
 // the table that is about to be built.
 export function offerMechanismLabel(mechanism: OfferMechanism): 'DUEL' | 'INVITE' {
   return mechanism === 'room' ? 'INVITE' : 'DUEL';
@@ -161,7 +161,7 @@ export function isOfferExpired(notification: { payload: Record<string, unknown> 
 }
 
 // A pending offer is lapsed for either of two reasons (22.9): its own stamp has gone by, or the
-// room it points at started or ended under it — which the server already judged when it answered
+// room it points at started or ended under it, which the server already judged when it answered
 // `expired`, because only the match hash knows.
 export function isPendingOfferLapsed(offer: { expiresAt?: number; expired?: boolean }): boolean {
   if (offer.expired === true) return true;

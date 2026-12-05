@@ -35,14 +35,12 @@ export function useRollController({
   const [isRolling, setIsRolling] = useState(false);
   const isRollingRef = useRef(false);
   // True while ANY die is in the air, including an opponent's or a bot's. `isRollingRef`
-  // stays this device's ownership flag (the `piece_moved` roll wait and the catch handler
-  // depend on that meaning); this second ref is only the tap gate, so a tap inside the
-  // same render that received a remote `dice_rolled` cannot read the die as at rest.
+  // stays this device's ownership flag; this ref is only the tap gate, so a tap in the
+  // same render as a remote `dice_rolled` cannot read the die as at rest.
   const remoteRollRef = useRef(false);
-  // One roll's clock, in refs: the tap window opens at the tap and closes when SPIN ends, so
-  // no tap is judged against a stale render. `rollStartRef` stays null for a roll this device
-  // did not start, keeping opponent and bot dice un-tap-able. `rollBeganAtRef` is the common
-  // clock both kinds use (the click, or the frame's arrival for a watched roll).
+  // One roll's clock: the tap window opens at the tap and closes when SPIN ends, so no
+  // tap is judged against a stale render. `rollStartRef` stays null for watched rolls,
+  // keeping opponent and bot dice un-tap-able; both kinds share `rollBeganAtRef`.
   const rollStartRef = useRef<number | null>(null);
   const rollBeganAtRef = useRef<number | null>(null);
   const rollBrakeAtRef = useRef<number | null>(null);
@@ -143,8 +141,8 @@ export function useRollController({
       performance.now() < flashCardGuardUntilRef.current
     )
       return;
-    // A landing still pending is a `dice_rolled` this page has not dispatched yet — the
-    // timer is all that is left of it — so it is flushed before the timers below clear it,
+    // A landing still pending is a `dice_rolled` this page has not dispatched yet: the
+    // timer is all that is left of it, so it is flushed before the timers below clear it,
     // or the face and the moves it lit would be dropped on the floor (38.F).
     const pendingLand = rollLandFnRef.current;
     clearRollTimers();
@@ -242,11 +240,7 @@ export function useRollController({
 
   // Adopt the echo of this device's own roll. The plan may still be early enough for the
   // boundary commit; when it is not, the committed fallback keeps its landing instant.
-  const adoptLocalRoll = (
-    plan: RollPlan | null,
-    value: number,
-    arrivedAt: number,
-  ): void => {
+  const adoptLocalRoll = (plan: RollPlan | null, value: number, arrivedAt: number): void => {
     const start = rollStartRef.current;
     if (start == null) return;
     if (plan && isRollPlan(plan)) {
@@ -263,13 +257,7 @@ export function useRollController({
     rollValueRef.current = value;
     const committed = committedPlanRef.current ?? rollPlanRef.current ?? fallbackRollPlan();
     scheduleLand(
-      diceLandAt(
-        start,
-        committed,
-        arrivedAt,
-        rollBrakeAtRef.current,
-        tapFlopsRef.current,
-      ),
+      diceLandAt(start, committed, arrivedAt, rollBrakeAtRef.current, tapFlopsRef.current),
     );
   };
 
@@ -323,9 +311,8 @@ export function useRollController({
     setDieTapAt(now);
     setDieTapFlops(accepted.flops);
     // The room plays the same branch. The payload names the roll and the absolute count
-    // the fit rule accepted; a watcher applies it rather than recomputing against its own
-    // later clock. Cosmetic, so it can never move a face, a landing or a turn. If the echo
-    // has not named the roll yet, the payload waits for it.
+    // the fit rule accepted, so a watcher applies it instead of recomputing on a later
+    // clock. Cosmetic only; if the echo has not named the roll yet, it waits.
     const payload = {
       rollId: rollIdRef.current ?? plan.id,
       elapsedMs: Math.round(now - start),
@@ -340,7 +327,7 @@ export function useRollController({
   };
   // Assigned every render, so the Space listener bound once for the page always calls
   // the newest closure (the same pattern as `viewRef`).
-  // eslint-disable-next-line react-hooks/refs -- the one-shot Space listener reads this ref
+
   tapDieRef.current = tapDie;
 
   useEffect(() => {
@@ -393,4 +380,3 @@ export function useRollController({
     setIsRolling,
   };
 }
-

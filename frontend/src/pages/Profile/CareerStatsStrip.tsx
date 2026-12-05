@@ -9,9 +9,7 @@ type StatCardConfig = {
   value: number | string;
   accent: string;
   accentRgb: string;
-  footer:
-    | { kind: 'text'; text: string; color: string }
-    | { kind: 'progress'; percent: number };
+  footer: { kind: 'text'; text: string; color: string } | { kind: 'progress'; percent: number };
 };
 
 function StatCard({ card }: { card: StatCardConfig }) {

@@ -29,9 +29,9 @@ function rosettePip(cx: number, cy: number, paint: DicePaint): DicePart[] {
   ];
 }
 
-// The 80s face: the recessed core, the LED strip around the face's edge in two passes — every
+// The 80s face: the recessed core, the LED strip around the face's edge in two passes, every
 // segment unlit, then the lit ones dashed over them, so the strip reads as a band with gaps rather
-// than as a dotted circle — and one rosette per lit cell.
+// than as a dotted circle, and one rosette per lit cell.
 export function diceFace80(value: number, cells: readonly number[]): DicePart[] {
   const paint: DicePaint = value === 4 || value === 6 ? 'pipAlt' : 'pip';
   return [

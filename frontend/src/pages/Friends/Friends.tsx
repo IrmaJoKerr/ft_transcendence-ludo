@@ -42,7 +42,7 @@ export function Friends() {
     [friendRows],
   );
   // The bell's destinations name the tab (22.7 item 3): `? tab=friends` is the initial value, and a
-  // later change is adjusted during render because the bell is a portal — a second click while
+  // later change is adjusted during render because the bell is a portal: a second click while
   // already here changes only the query, not the page.
   const { query } = useRoute();
   const tabParam = query.get('tab');

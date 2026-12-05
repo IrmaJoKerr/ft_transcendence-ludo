@@ -76,7 +76,7 @@ const FACES = [1, 2, 3, 4, 5, 6] as const;
 
 // The six faces' art, built once per era and never again: the shapes are static, so a render only
 // maps them to elements. `PIP_MAP` is read HERE and nowhere else, which is what keeps it the one
-// table of which cells a face lights — the era modules place a pip at the index they are handed.
+// table of which cells a face lights: the era modules place a pip at the index they are handed.
 function partsFor(
   art: (value: number, cells: readonly number[]) => DicePart[],
 ): Record<number, DicePart[]> {
@@ -157,7 +157,7 @@ export function Die({
   tappedFlops?: number | null;
 }) {
   // The era the faces are painted in, read from the theme registry as `Board` reads its
-  // piece set — so the five props stay five and no call site passes a theme (38).
+  // piece set, so the five props stay five and no call site passes a theme (38).
   const { theme } = useApp();
   const era: DiceEra = THEME_BY_ID[theme].diceEra;
   const face = FACE_ROTATIONS[value] ?? FACE_ROTATIONS[1];
@@ -195,10 +195,9 @@ export function Die({
     }
 
     if (restRef.current == null) {
-      // Planned from the resting reading, never from the raw angle: the tail ends on the
-      // face plus a whole number of turns, and starting the next roll there is what keeps
-      // one match from accumulating a thousand degrees (38.3). The new face is NOT read
-      // here: the die is still resting on the old one when ACCEL starts.
+      // Planned from the resting reading, never the raw angle: the tail ends on the face
+      // plus whole turns, so a match cannot accumulate a thousand degrees (38.3). The new
+      // face is read only after ACCEL starts.
       restRef.current = {
         spin: normalise(poseRef.current.spin),
         x: normalise(poseRef.current.x),
@@ -256,7 +255,7 @@ export function Die({
     const acuteTicks = acuteTurns * spinTurns;
 
     // One beat of the spin: the act's whole turning spread across `SPIN_BEATS`, with the lean
-    // set off the balance by a decaying orbit — the nutation that makes it read as a top.
+    // set off the balance by a decaying orbit: the nutation that makes it read as a top.
     const beat = (i: number): Pose => {
       const phase = (i / SPIN_BEATS) * 2 * Math.PI;
       const lean = NUTATION[i] ?? 0;
@@ -293,9 +292,7 @@ export function Die({
       tail.landings.forEach((x, i) => {
         const ms = tail.lengths[i] ?? DICE_PLAN_FLOP_MS;
         const last = i === tail.landings.length - 1;
-        runAt(at, () =>
-          turnTo({ spin, x, y: faceRef.current.y }, ms, EASE.flop),
-        );
+        runAt(at, () => turnTo({ spin, x, y: faceRef.current.y }, ms, EASE.flop));
         const hits = at + ms;
         if (ahead(hits)) {
           runAt(hits, () => {
@@ -319,9 +316,7 @@ export function Die({
         runAt(at, () => {
           const faceNow = faceRef.current;
           turnTo({ spin, x: faceNow.x, y: faceNow.y }, slowdownMs, EASE.slowdown);
-          runAt(at + slowdownMs, () =>
-            retroAudio.playDiceSettle(valueRef.current, eraRef.current),
-          );
+          runAt(at + slowdownMs, () => retroAudio.playDiceSettle(valueRef.current, eraRef.current));
         });
         return;
       }
@@ -332,8 +327,7 @@ export function Die({
       flopFrom(tail, spin, at + slowdownMs);
     };
 
-    const hasTap =
-      tappedAt != null && tappedFlops != null && tappedAt < beganAt + spinEndsAt;
+    const hasTap = tappedAt != null && tappedFlops != null && tappedAt < beganAt + spinEndsAt;
 
     if (!hasTap) {
       // The whole untapped roll: the spin to its drawn end, then the plan's tail.
@@ -353,10 +347,7 @@ export function Die({
       // A catch replans only what is left of the roll: the spin is cut where the hand met it,
       // and every target is a pure function of pose, catch and accepted flop count. The
       // flops are the roller's absolute count, flat 200 ms each when the tap added one.
-      const catchMs = Math.max(
-        planNow.accelMs,
-        Math.min(spinEndsAt - 1, tappedAt - beganAt),
-      );
+      const catchMs = Math.max(planNow.accelMs, Math.min(spinEndsAt - 1, tappedAt - beganAt));
       const spunFor = Math.max(0, catchMs - planNow.accelMs);
       const cut: Pose = {
         spin: corner.spin + spinTurns * FULL * (spunFor / spinMs) + acuteTurns * FULL,

@@ -4,7 +4,7 @@
 import type { PiecePart } from '../../../../game/pieceTypes';
 
 // The one shared body: neck, stub torso with two straps, hanging arms with mitts, two boots, and
-// exactly one accent — a thin ring on the chest.
+// exactly one accent: a thin ring on the chest.
 export const BODY: PiecePart[] = [
   {
     kind: 'rect',

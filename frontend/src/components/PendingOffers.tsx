@@ -58,7 +58,7 @@ export function PendingOffers() {
 
   // The read itself: rows in, rows out, nothing applied. Kept apart from `load` so
   // the first read can apply inside a promise callback rather than synchronously
-  // in an effect — the same shape `useChallenges` uses for its out-list.
+  // in an effect: the same shape `useChallenges` uses for its out-list.
   const fetchOffers = useCallback(async (): Promise<PendingOffer[]> => {
     try {
       const rows = await getApi<PendingOffer[]>('/api/friends/invites/pending');
@@ -108,7 +108,7 @@ export function PendingOffers() {
   }, [nextExpiry, load]);
 
   // ACCEPT: the accept is the request that makes the room (19.6), and its answer is
-  // the seat — the same path the toast takes while the offer is fresh.
+  // the seat, the same path the toast takes while the offer is fresh.
   const accept = async (offer: PendingOffer) => {
     try {
       retroAudio.playUiBeep(880, 0.08);

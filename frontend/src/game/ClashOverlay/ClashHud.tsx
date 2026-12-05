@@ -5,7 +5,15 @@ import { CLASH_COLORS } from './clashPhase';
 const CLASH_BAR_WIDTH_PX = 168;
 
 // Chunky bar: black track that fills with the side's color, whole pixels per press.
-export function Bar({ color, presses, target }: { color: PlayerColor; presses: number; target: number }) {
+export function Bar({
+  color,
+  presses,
+  target,
+}: {
+  color: PlayerColor;
+  presses: number;
+  target: number;
+}) {
   const fullAt = Math.max(1, target);
   const safe = Number.isFinite(presses) ? presses : 0;
   const widthPx = Math.min(CLASH_BAR_WIDTH_PX, Math.round((safe / fullAt) * CLASH_BAR_WIDTH_PX));
@@ -36,7 +44,7 @@ export function Bar({ color, presses, target }: { color: PlayerColor; presses: n
   );
 }
 
-// Name-plate — Defender sits LEFT (QWESADZXC), Attacker RIGHT (UIOHJKNBM).
+// Name-plate: Defender sits LEFT (QWESADZXC), Attacker RIGHT (UIOHJKNBM).
 function Plate({
   role,
   color,
@@ -84,7 +92,6 @@ function Plate({
   );
 }
 
-
 export function RoundBadge({ round, total }: { round: number; total: number }) {
   const { t } = useTranslation();
   if (total <= 1) return null;
@@ -107,7 +114,6 @@ export function RoundBadge({ round, total }: { round: number; total: number }) {
     </div>
   );
 }
-
 
 // Persistent "who's fighting" header: Defender LEFT / Attacker RIGHT,
 // mirroring the split the key sets already use.

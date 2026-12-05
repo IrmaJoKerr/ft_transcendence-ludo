@@ -3,11 +3,7 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerColor } from '../types';
 import { CLASH_TAP_COUNT } from '../../__shared__/clash.constants';
-import {
-  CLASH_SWITCH_FLIP_MS,
-  CLASH_SWITCH_PAD_STAGGER_MS,
-  TOUCH_FLASH_MS,
-} from '../timing';
+import { CLASH_SWITCH_FLIP_MS, CLASH_SWITCH_PAD_STAGGER_MS, TOUCH_FLASH_MS } from '../timing';
 import { CLASH_COLORS, TOUCH_BUTTON, TOUCH_EDGE_BUFFER, TOUCH_GAP } from './clashPhase';
 
 // One side's 2x2 pad of 3 cm circles, painted in the server's read order:
@@ -145,7 +141,6 @@ export function TouchPad({
     </div>
   );
 }
-
 
 // Touch path: the pads render from clash_start, so the announce plus the
 // countdown (4.5 s) is the player's rotation runway; they stay inert until the

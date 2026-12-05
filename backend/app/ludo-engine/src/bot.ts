@@ -182,10 +182,9 @@ export class LudoBot {
       const afterRoll = await this.store.loadGameState(this.gameId);
       if (afterRoll?.currentTurn !== this.color) return false;
 
-      // Select the best move by heuristic. With a legal move on the board this is
-      // never null: the bot plays on, even when the best move spends its last
-      // token. The `?? legalMoves[0]` is the belt to that brace, so a comparator
-      // bug can cost the bot a good move but never a turn.
+      // Select the best move by heuristic. A legal move always yields one, so the bot
+      // plays even when the best move spends its last token. The fallback to the first
+      // move keeps a comparator bug from costing the bot its turn.
       const bestMove = this.selectBestMove(legalMoves, afterRoll, diceValue) ?? legalMoves[0];
 
       // Wait out the exact plan every client is playing, not a flat guess: the move

@@ -23,7 +23,7 @@ const CREAM = '#ffe7bd';
 const GOLD = '#d4a017';
 const WHITE = '#ffffff';
 // The 80s set's one face paint. One tone, no shading wash: at 30 px a second
-//  skin tone is 1.6 px of blended mud, and roles-not-colours holds — a face is a
+//  skin tone is 1.6 px of blended mud, and roles-not-colours holds: a face is a
 //  face, not a surface, so it sits beside the creams rather than on the ladder.
 const SKIN = '#c98a63';
 

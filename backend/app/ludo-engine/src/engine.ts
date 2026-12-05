@@ -772,10 +772,9 @@ export class LudoEngine {
     await this.emitLobbyUpdate(gameId);
   }
 
-  // The one way into the departure funnel under the game lock: a grace window
-  // replay passes 'timeout', a sign-out's `match:abandon` passes 'leave', and an
-  // Abort or End Game passes 'end_game'. Every departure lands here, so one cannot
-  // interleave with a join, a turn or a concurrent departure for the same game.
+  // The one way into the departure funnel under the game lock: a grace replay passes
+  // 'timeout', a sign-out's `match:abandon` passes 'leave', and Abort or End Game passes
+  // 'end_game'. One lock keeps departures apart from joins and turns.
   async departSeat(
     gameId: string,
     color: PlayerColor,
@@ -839,13 +838,9 @@ export class LudoEngine {
     });
   }
 
-  // Broadcast the waiting-room roster so every client's lobby stays in sync
-  // after ready-toggles, color swaps, or joins. socket-handlers.ts calls
-  // this after join_game. `hostId` rides along because the room's host is a fact
-  // about the room, not about a seat: the board points its Abort at the host route
-  // with it, and the rules panel is host-only for the same reason. `closesAt` rides
-  // along for the same kind of reason: a client that joins or reloads mid-window
-  // needs the deadline the room already holds, not the next change to it.
+  // Broadcast the waiting-room roster so every lobby stays in sync after ready toggles,
+  // colour swaps or joins. `hostId` and `closesAt` travel because they belong to the room,
+  // not a seat, so a joining client gets the existing deadline.
   async emitLobbyUpdate(gameId: string): Promise<void> {
     const state = await this.store.loadGameState(gameId);
     if (!state) return;

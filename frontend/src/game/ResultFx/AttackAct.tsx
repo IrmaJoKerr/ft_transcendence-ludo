@@ -53,8 +53,8 @@ export function AttackAct({
         strokeWidth="2"
       />
 
-      {/* the defenders: `n` glyphs on the cast's own diagonal, the front-most — lowest
-              and right-most, nearest the attacker — first, each further one up, left and
+      {/* the defenders: `n` glyphs on the cast's own diagonal, the front-most (lowest
+              and right-most, nearest the attacker) first, each further one up, left and
               smaller, overlapping the one in front (25.3 rule 1). The struck defender fades
               as its line goes: one defender, one line, always together (rule 4). Every one
               of them looks right, at the attacker, because that is the seat the shot comes
@@ -75,8 +75,8 @@ export function AttackAct({
       {/* the dome: `n` of the four frozen rings, the innermost `n`, so the one fitted
               to the ink is always drawn and the shield hugs the group it protects. The
               strokes run the other way from the old curves, 2.2 inside to 3.2 out, so the
-              outermost ring — both the face the shot meets and the line that glitches out
-              when a defender is taken (rules 3 and 4) — is the heaviest of them. All of them
+              outermost ring, both the face the shot meets and the line that glitches out
+              when a defender is taken (rules 3 and 4), is the heaviest of them. All of them
               paint in front of the glyphs, because an enclosing curve never crosses one; the
               count reads twice: `n` glyphs and `n` rings. The group carries the beat: the
               whole dome takes the blow and settles, because the blow is the shield's, and the

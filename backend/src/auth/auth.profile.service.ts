@@ -322,9 +322,8 @@ export class AuthProfileService {
     await this.session.revokeAll(userId);
 
     // 4. DB: user.delete() cascades Account/Achievement/GameParticipant/Friendship.
-    //    The user's Redis leaderboard entry is already removed by
-    //    clearUserRedisState above; the bell is two `notif:` keys (D12), so it is
-    //    deleted explicitly below.
+    //    clearUserRedisState above removes the leaderboard entry; the two `notif:`
+    //    bell keys are deleted explicitly below.
     await this.prisma.db.user.delete({ where: { id: userId } });
     // Best effort: a stale inbox for a gone account is unreachable and expires in
     // 14 days, so this must not fail the deletion.

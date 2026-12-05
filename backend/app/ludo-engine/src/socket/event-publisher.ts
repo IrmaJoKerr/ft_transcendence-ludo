@@ -162,10 +162,9 @@ export class EventPublisher {
         );
         break;
 
-      // The roll's tap: the seat alone, so every client in the room plays the same branch.
-      // Nothing is stored and nothing is applied — this frame cannot move a face or a
-      // landing, which is what lets the engine relay it without taking the game lock.
-      // The payload names the roll and the roller's absolute accepted flop count.
+      // The roll's tap: the seat alone, so every client plays the same branch. Nothing is
+      // stored or applied, so this frame cannot move a face or a landing; that lets the
+      // engine relay it without the game lock.
       case 'dice_tapped':
         void this.store.publish(
           gameId,

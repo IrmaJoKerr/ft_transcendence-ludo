@@ -93,12 +93,9 @@ export class AuthAccessService {
     };
   }
 
-  // Revoke the given refresh token : logout on this device. A live room cannot
-  // outlive the sign-out: the engine owns the departure (seat parked, turn
-  // advanced, `player_exited`), so this publishes the room and the player and lets
-  // it finalize the seat under its game lock (D7). The revoke already reads the
-  // userId, so the id costs no second lookup, and the publish is best effort: a
-  // missed message falls back to the seat's own reconnect window.
+  // Revoke this device's refresh token, then publish the session and room so the
+  // engine finalizes the seat under its game lock. The publish is best effort:
+  // a missed message falls back to the seat's own reconnect window.
   async logout(refreshToken?: string) {
     const userId = refreshToken ? await this.session.revoke(refreshToken) : null;
     if (!userId) return;

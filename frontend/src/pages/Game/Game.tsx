@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { avatarSeed, localizedBotName, localizedColor } from '../../utils/botName';
@@ -36,7 +30,11 @@ import { postApi, translateErrorCode } from '../../api';
 import { useApp, type ResultPlayer } from '../../store';
 import { SEAT_HUES, seatsAsResultPlayers } from './gamePageHelpers';
 import { rowAsLastResult, withLog, type SeatResultAnswer } from './gameResultMapping';
-import { CARD_ROOM_OVERHANG, WALL_BREAKER_PANEL_GAP, WALL_BREAKER_PANEL_W } from './gameLayoutConstants';
+import {
+  CARD_ROOM_OVERHANG,
+  WALL_BREAKER_PANEL_GAP,
+  WALL_BREAKER_PANEL_W,
+} from './gameLayoutConstants';
 import { SEAT_COLORS } from '../../theme';
 import { GameBoardColumn } from './GameBoardColumn';
 import { GameChatPanel } from './GameChatPanel';
@@ -83,7 +81,6 @@ function captureBurstAnchor(
 }
 
 export function Game() {
-
   // ─── STORE, IDENTITY AND SEAT HELPERS ───
   const { t } = useTranslation();
   const {
@@ -263,8 +260,7 @@ export function Game() {
   const isMovingPieceRef = useRef(false);
   // Set when a remote move frame overtakes the die that roll is still drawing. The
   // landing then settles the die and keeps the roll's log line, but must not dispatch
-  // the older `dice_rolled` (it would rewind `currentTurn`/`legalMoves` to the pre-move
-  // roll). Cleared by the next roll's frame.
+  // the older `dice_rolled`, which would rewind the turn and legal moves.
   const rollSupersededRef = useRef(false);
   // Backstop for the move presentation flags. Armed on every `piece_moved` with the
   // longest walk that move can play; if a frame/timer is ever lost, it puts the flags
@@ -335,21 +331,16 @@ export function Game() {
     resultCardOpen,
     roomClosesLabel,
   } = useGameFx({ view, isRolling, t, localNames });
-  const {
-    wallBreakMoves,
-    breakerArmed,
-    toggleWallBreakArm,
-    showWallBreakerColumn,
-    skipWallBreak,
-  } = useWallBreaker({
-    view,
-    viewRef,
-    socketRef,
-    isRolling,
-    isRollingRef,
-    isMovingPieceRef,
-    pendingMoveRef,
-  });
+  const { wallBreakMoves, breakerArmed, toggleWallBreakArm, showWallBreakerColumn, skipWallBreak } =
+    useWallBreaker({
+      view,
+      viewRef,
+      socketRef,
+      isRolling,
+      isRollingRef,
+      isMovingPieceRef,
+      pendingMoveRef,
+    });
 
   // A move presentation can never outlive its own walk: this is the one place that
   // lowers the flags if a socket frame or timer is lost. It re-arms on every move, so
@@ -627,10 +618,9 @@ export function Game() {
 
       // ─── PIECE MOVED ───
       if (type === 'piece_moved') {
-        // A remote die can still be in the air when its move frame arrives (the client
-        // draws every roll for the full ceiling, the bot acts sooner). The move is the
-        // newer truth: mark the pending landing so it settles the die and keeps its log
-        // line, but never re-applies the older roll's turn/legal-move snapshot.
+        // A remote die can still be in the air when its move frame arrives. The move is
+        // the newer truth: mark the pending landing so it settles the die and keeps its
+        // log line, but never re-applies the older roll's turn or legal-move snapshot.
         if (rollStartRef.current == null && rollLandFnRef.current != null) {
           rollSupersededRef.current = true;
         }
@@ -675,9 +665,7 @@ export function Game() {
         // The move owns the flags for at most its roll tail, its walk and the longer
         // settle (600 on a capture). Past that the watchdog lowers them: a lost settle
         // timer must never keep the turn pill/ROLL gated until a reload.
-        armMoveFxWatchdog(
-          rollWait + path.length * MOVE_STEP_ANIM_MS + 600 + MOVE_FX_WATCHDOG_MS,
-        );
+        armMoveFxWatchdog(rollWait + path.length * MOVE_STEP_ANIM_MS + 600 + MOVE_FX_WATCHDOG_MS);
         // A goal path is the one move whose beat outlives the walk, so date the result modal here:
         // roll tail, walk length, then the chosen celebration. `enterGoal` below must not write
         // this; there is one writer.
@@ -966,7 +954,7 @@ export function Game() {
         engineErrorTimerRef.current = setTimeout(() => setEngineError(null), 6000);
       }
       // A refused roll must not leave the die spinning: the turn did not start, so
-      // there is nothing left to land. Only THIS device's roll is ours to cancel — a
+      // there is nothing left to land. Only THIS device's roll is ours to cancel: a
       // remote landing still owes the reducer its `dice_rolled` frame.
       if (rollStartRef.current != null) resetRoll();
       pendingMoveRef.current = false;
@@ -1248,8 +1236,8 @@ export function Game() {
       // held the turn crowned the player who had left.
       winner: viewRef.current.winner ?? null,
       resultDetail: 'abandoned',
-      mode: activeMatch.mode ?? 'pvp',
-      playerCount: activeMatch.playerCount ?? players.length,
+      mode: activeMatch.mode,
+      playerCount: activeMatch.playerCount,
       players,
       abandoned: true,
     });

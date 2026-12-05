@@ -106,10 +106,9 @@ export const diceTapClosesAt = (start: number, plan: RollPlan): number =>
 export const diceTapTailMs = (plan: RollPlan, flops: number): number =>
   plan.acuteMs + plan.acuteSlowdownMs + DICE_PLAN_FLOP_MS * flops;
 
-// The recommended late-tap fit rule. A tap requests +1, clamped to the plan's max,
-// only when that full acute tail still fits before the natural landing; otherwise it
-// takes the base count when that fits; otherwise it is ignored. A late base-0 tap
-// therefore drops the +1 and still plays acute with no flop.
+// The late-tap fit rule. A tap requests +1, clamped to the plan's max, only when the
+// full acute tail still fits before natural landing; otherwise the base count applies,
+// and an ignored tap leaves acute with no flop.
 export function diceAcceptedTap(
   plan: RollPlan,
   elapsedMs: number,
@@ -127,10 +126,9 @@ export function diceAcceptedTap(
   return null;
 }
 
-// When a roll in flight lands. `start` is the roll's start, `plan` the committed plan,
-// `valueAt` the moment the engine's face arrived and `brakeAt` the accepted tap (null
-// when nothing was caught). A tap does not extend the natural total: the fit rule has
-// already kept `brakeAt + tail` at or before it.
+// When a roll in flight lands. `start` is the roll start, `plan` the committed plan,
+// `valueAt` the moment the engine's face arrived and `brakeAt` the accepted tap. A tap
+// never extends the natural total; the fit rule keeps `brakeAt + tail` at or before it.
 export const diceLandAt = (
   start: number,
   plan: RollPlan,
@@ -140,8 +138,6 @@ export const diceLandAt = (
 ): number => {
   const naturalEnd = start + diceRollMs(plan);
   const landAt =
-    brakeAt === null
-      ? naturalEnd
-      : brakeAt + diceTapTailMs(plan, tappedFlops ?? plan.flops.count);
+    brakeAt === null ? naturalEnd : brakeAt + diceTapTailMs(plan, tappedFlops ?? plan.flops.count);
   return Math.max(valueAt, landAt);
 };

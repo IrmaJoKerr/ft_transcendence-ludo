@@ -7,7 +7,7 @@ import { CLASH_SWITCH_FLIP_MS } from '../timing';
 export const KEY_BADGE_W = 67;
 export const KEY_BADGE_H = 61;
 
-// Large bold key chip — fixed static border, highlighted for the owning player, dimmed otherwise.
+// Large bold key chip: fixed static border, highlighted for the owning player, dimmed otherwise.
 export function KeyBadge({
   label,
   emphasized,
@@ -54,4 +54,3 @@ export function KeyBadge({
     </div>
   );
 }
-

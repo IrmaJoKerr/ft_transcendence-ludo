@@ -39,7 +39,7 @@ export function Profile() {
   const [crtEnabled] = useState(() => localStorage.getItem('retro_crt') !== 'false');
 
   // The bell's destinations name the tab (22.7 item 3): `? tab=` is the initial value, and later
-  // changes are followed in an effect because the bell is a portal — a second click while already
+  // changes are followed in an effect because the bell is a portal: a second click while already
   // here changes only the query, not the page.
   const [mainTab, setMainTab] = useState<'history' | 'achievements'>(() =>
     query.get('tab') === 'achievements' ? 'achievements' : 'history',
@@ -262,7 +262,7 @@ export function Profile() {
                         username: profile.username,
                       })}
                     </span>
-                    {/* The handle ends the header line as a `[COPY]` badge — the
+                    {/* The handle ends the header line as a `[COPY]` badge: the
                         shape the PvP badge gives `// ROOM: {{code}} [COPY]`.
                         Worth a control of its own because the handle is the
                         immutable identifier while the display name is not. */}
@@ -349,10 +349,7 @@ export function Profile() {
                       achievementPercent={achievementPercent}
                     />
 
-                    <ProfileFriendsSidebar
-                      friendsData={friendsData}
-                      isOwnProfile={isOwnProfile}
-                    />
+                    <ProfileFriendsSidebar friendsData={friendsData} isOwnProfile={isOwnProfile} />
                   </div>
                 </div>
               </section>

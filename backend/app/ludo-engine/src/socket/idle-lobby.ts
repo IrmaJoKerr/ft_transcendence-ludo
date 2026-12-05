@@ -7,11 +7,9 @@ export function seatedCount(match: Record<string, string>): number {
   return [1, 2, 3, 4].filter((n) => match[`player${n}_id`]).length;
 }
 
-// IdleLobbyWatcher owns one rule: a WAITING room with fewer than two seated players
-// is aborted after `timeoutMs` idle. The deadline is durable (`idleSince` in the
-// match hash), so a refill cancels it, a departure arms it, and a restart replays it.
-// It also publishes that deadline: the client's countdown is a read of the room's own
-// number, never a second calculation (R14/R20).
+// IdleLobbyWatcher owns one rule: a WAITING room with fewer than two seated players is
+// aborted after `timeoutMs` idle. The deadline lives in the match hash, so a refill cancels
+// it, a departure arms it and a restart replays it. Clients read that same number.
 export class IdleLobbyWatcher {
   // What each room was last told, so a repeated refresh (every join calls one) does
   // not re-send an unchanged deadline. A rebuilt room starts empty and re-announces.

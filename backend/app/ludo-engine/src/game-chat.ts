@@ -69,9 +69,8 @@ export function systemLine(
   };
 }
 
-// One stored line, or null for a line this build cannot render. The reader is
-// defensive because the list is JSON written by whichever build ran before: a line
-// with no id or no sequence cannot be keyed or cut, so it is dropped rather than
+// One stored line, or null for a line this build cannot render. The list is JSON from
+// whichever build ran before, so a line without an id or sequence is dropped instead of
 // painted as a broken row.
 export function parseChatLine(raw: string): ChatLine | null {
   try {
@@ -104,11 +103,9 @@ export function chatForTransport(lines: ChatLine[], max: number): ChatLine[] {
   return lines.slice(lines.length - max);
 }
 
-// The transcript as ONE seat saw it. A line is hidden when a block between that seat
-// and the sender was applied at or before the line's own sequence, in either
-// direction; a seat never loses its own lines and never loses a system line, which
-// carries no speech. Pre-block lines stay: the player who blocked keeps the history
-// of what happened, which is the point of stamping the cut instead of deleting.
+// The transcript as ONE seat saw it. A line is hidden when a block between that seat and
+// the sender was applied at or before the line's sequence, in either direction. A seat
+// keeps its own lines and system lines; pre-block history stays.
 export function filterChatForSeat(
   lines: ChatLine[],
   blocks: ChatBlock[] | undefined,

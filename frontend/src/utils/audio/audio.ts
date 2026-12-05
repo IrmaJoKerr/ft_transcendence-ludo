@@ -243,9 +243,8 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — the beam leaves the attacker's side: a bright sawtooth zap that
-  // falls from 1100 Hz to 260 Hz with a square sizzle riding above it. Before this the
-  // beam had no sound of its own.
+  // Clash result FX: the beam leaves the attacker's side as a bright sawtooth zap that
+  // falls from 1100 Hz to 260 Hz with a square sizzle above it.
   playLaserBeam() {
     if (this.muted) return;
     try {
@@ -281,9 +280,8 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — the beam meets the wall: a 20 ms noise crack (the impact) under a
-  // triangle ping that drops 1400 → 400 Hz, plus a high square shard. This replaces the
-  // old brick hit, so the same beat now reads as a puncture rather than a brick leaving.
+  // Clash result FX: the beam meets the wall as a 20 ms noise crack (the impact) under a
+  // triangle ping that drops 1400 → 400 Hz, plus a high square shard.
   playBarrierPuncture() {
     if (this.muted) return;
     try {
@@ -384,9 +382,8 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — a layer going out (25.5): noise only, 40 ms, a bright lowpass
-  // falling 5200 → 2400 Hz. It scores the line glitch, so it is the line letting go
-  // rather than the wall being hit, which is the bloom's job.
+  // Clash result FX: a layer going out (25.5). Noise only, 40 ms, a bright lowpass falling
+  // 5200 → 2400 Hz; it scores the line glitch, not the wall hit.
   playShatterTick() {
     if (this.muted) return;
     try {
@@ -398,7 +395,7 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — the wall taking a hit, scaled by `weight` (25.5).
+  // Clash result FX: the wall taking a hit, scaled by `weight` (25.5).
   playBreachBloom(weight = 1) {
     if (this.muted) return;
     try {
@@ -439,9 +436,9 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — the defender holds: the old sword-on-shield clang (a triangle at
-  // 820 with a square partial at 1240, which is what reads as metal), then the beam
-  // RICOCHETS up and away as a square sweeping 1400 → 3400 Hz. The rise is the deflect.
+  // Clash result FX: the defender holds. The old sword-on-shield clang (a triangle at 820
+  // with a square partial at 1240) plays first, then the beam ricochets up as a square
+  // sweeping 1400 → 3400 Hz.
   playBarrierDeflect() {
     if (this.muted) return;
     try {
@@ -482,9 +479,8 @@ export class RetroAudioEngine {
     }
   }
 
-  // Clash result FX — the attacker fails: the old comedy sting is retired for a deflated
-  // power-down, a square falling 520 → 120 Hz under a low dust rustle. Not a taunt; the
-  // sound of the attacker's piece being dragged off the square.
+  // Clash result FX: the attacker fails. A deflated power-down, a square falling 520 → 120 Hz
+  // under a low dust rustle: the sound of the piece being dragged off the square.
   playAttackFailed() {
     if (this.muted) return;
     try {
@@ -607,8 +603,8 @@ export class RetroAudioEngine {
     }
   }
 
-  // The goal (32.5) — the one cue that plays on EVERY goal, whatever the room's effects rule says:
-  // the rule governs the overlay, never the celebration.
+  // The goal cue (32.5) plays on EVERY goal, whatever the room's effects rule says: the
+  // rule governs the overlay, never the celebration.
   playFanfare() {
     if (this.muted) return;
     try {

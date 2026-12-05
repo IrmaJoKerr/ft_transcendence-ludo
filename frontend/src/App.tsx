@@ -35,7 +35,7 @@ const FULL_ROUTES: Record<string, () => ReactNode> = {
   '/gamelobby': () => <LudoLobby />,
   // The four squads of the era the theme is in: a page off the lobby, not a tab in
   // it (34, item 2). It sits beside the lobby rather than under it because it has
-  // no state of its own — no room, no seat, nothing to resume.
+  // no state of its own: no room, no seat, nothing to resume.
   '/squads': () => <Squads />,
   '/gamelobby/table': () => <Lobby />,
   // The guest setup screen: the same seat/bot/rules controls, no session, and

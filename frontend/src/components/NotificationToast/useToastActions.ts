@@ -22,7 +22,7 @@ export function useToastActions({
 
   // Accept an invitation. A room invite carries the room, so the lobby claims a corner
   // from it; a challenge carries no room at all (19.6), so the accept is the request
-  // that makes one — and the answer is the seat.
+  // that makes one, and the answer is the seat.
   const acceptInvite = async () => {
     try {
       retroAudio.playUiBeep(880, 0.08);

@@ -30,8 +30,8 @@ export const PUNCTURE_GAP_MS = 40;
 const BLOB_PEAK_AT_MS = SCENE_ATTACK_MS; // 700: the old last frame is the swell's peak
 const BLOB_DONE_AT_MS = 880; // the blob resolves and the fade completes
 const RING_OUT_AT_MS = 1000; // the face ring's glitch has finished
-// The glitch's own four flickers, the shape the ring had at 475/532/589/646 of 700 — twice
-// out and back, then out — re-spaced inside its 120 ms.
+// The glitch's four flickers repeat the ring's shape at 475/532/589/646 of 700 (twice
+// out and back, then out); they are re-spaced inside its 120 ms.
 const GLITCH_OUT_1_AT_MS = 910;
 const GLITCH_BACK_1_AT_MS = 940;
 const GLITCH_OUT_2_AT_MS = 970;
@@ -77,7 +77,7 @@ export function ensureKeyframes() {
         ${aPct(SUBTRACT_AT_MS)}%           { transform: scale(1.6); opacity: 0; }
         100%                               { opacity: 0; }
       }
-      /* a line glitches TWICE and goes out — no fade-through, no hard cut (D1). The ring holds
+      /* a line glitches TWICE and goes out: no fade-through, no hard cut (D1). The ring holds
          until the defenders' fade ends (880), then flickers out in its own 120 ms, after the blow. */
       @keyframes fxLayerOut {
         0%, ${wPct(BLOB_DONE_AT_MS)}%  { transform: translateX(0); opacity: 1; }
@@ -128,14 +128,14 @@ export function ensureKeyframes() {
       }
       /* the second clear: the cloud leaves the frame at the cloud act's last instant and
          the jail takes over, the same softened cut the wall's clear makes (25.3 rule 4).
-         There are exactly two casts in a breach card — the wall's, then the cloud's. */
+         There are exactly two casts in a breach card: the wall's, then the cloud's. */
       @keyframes fxCloudClear {
         0%, ${cPct(SCENE_CLOUD_MS - 28)}% { opacity: 1; }
         ${cPct(SCENE_CLOUD_MS)}%, 100%    { opacity: 0; }
       }
       /* the cell closes on the loser, slamming in from the winner's side, and holds
          (13.6-42.1 % of the jail act, i.e. 136-421 ms into its 1000, 836-1121 ms of the
-         card — ~600 ms after the 247 ms strike). */
+         card, about 600 ms after the 247 ms strike). */
       @keyframes fxCage {
         0%, ${jPct(CAGE_START_IN_JAIL_MS)}% { transform: translateX(var(--cageFrom, -${CAGE_TRAVEL_PX}px)); opacity: 0; }
         ${jPct(212)}%       { opacity: 1; }
@@ -143,7 +143,7 @@ export function ensureKeyframes() {
         100%                { transform: translateX(0); opacity: 1; }
       }
       /* the bars are energy, not steel: an irregular flicker as the cell holds its
-         prisoner. Opacity only — a filter is the one thing that costs frames here. The
+         prisoner. Opacity only: a filter is the one thing that costs frames here. The
          cadence is the one the 1900 ms gesture had, read in the jail's own clock. */
       @keyframes fxArc {
         0%, ${jPct(CAGE_START_IN_JAIL_MS)}% { opacity: 0; }
@@ -155,7 +155,7 @@ export function ensureKeyframes() {
         ${jPct(668)}%, 100% { opacity: 1; }
       }
       /* the strike lands: the field cracks under the loser and stays cracked (247-532 ms).
-         The loser itself never moves — it stands exactly where it was struck until the
+         The loser itself never moves: it stands exactly where it was struck until the
          bars close on it (25.18). */
       @keyframes fxFieldCrack {
         0%, ${aPct(BEAM_LAND_AT_MS)}%  { opacity: 0; }

@@ -49,7 +49,7 @@ export function resultFxBeats({
     beats.push({ at: IMPACT_AT_MS, play: () => retroAudio.playAttackFailed() });
   }
   // The cloud act: only a total breach falls all the way, and it opens where the first
-  // clear takes the frame away — the end of the wall's act, at full weight, because it is
+  // clear takes the frame away: the end of the wall's act, at full weight, because it is
   // the biggest sound here.
   if (isBreach) beats.push({ at: attackMs, play: () => retroAudio.playBreachBloom() });
   // The jail act: the cell, heard ON the slam rather than 191 ms before it. That is 1121 ms of a

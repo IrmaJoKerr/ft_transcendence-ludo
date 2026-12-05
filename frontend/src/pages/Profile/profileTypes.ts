@@ -65,7 +65,7 @@ export type MatchHistoryRow = {
   gameModes: RoomRules | null;
   color: string;
   // 1 on the winning row, 2 on every other: the engine records no placement, so this is a win/loss
-  // bit and never a podium. A `rank` that is not 1 on a completed row is a loss — not "second" —
+  // bit and never a podium. A `rank` that is not 1 on a completed row is a loss (not "second")
   // because the only seat that finished is the one that brought its fourth piece home.
   rank: number | null;
   // COMPLETED or ABANDONED (M5). A win is `rank === 1` on a completed row; an

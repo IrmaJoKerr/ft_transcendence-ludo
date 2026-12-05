@@ -94,10 +94,9 @@ export class MatchCreatorService {
     botColors?: string[],
     botNames?: string[],
     seatColors?: string[],
-    // The host's own corner. Required at runtime in every mode: a seat owns a colour,
-    // and the host picks theirs before anybody else's is decided. Optional in the
-    // signature because it follows optional seat params; `createMatchLocked` refuses
-    // its absence (MATCH_INVALID_COLOR), so there is still no fallback colour.
+    // The host's corner, required in every mode: a seat owns a colour and the host picks
+    // first. It is optional in the signature only because it follows optional seat params;
+    // `createMatchLocked` refuses its absence with MATCH_INVALID_COLOR.
     hostColor?: string,
     // The host's room rules from the same create payload as the seats. Normalized
     // here, at the service boundary, so every caller gets the same defaults; the
@@ -283,12 +282,9 @@ export class MatchCreatorService {
     return result;
   }
 
-  // Slot→color mapping is fixed by index (0=blue,1=red,2=green,3=yellow): the
-  // slot is the colour's own address in the hash, and a participant is written at
-  // the slot of the colour they hold. It is never used to derive a colour back.
-  // The host picks first, so their seat is their colour's seat: slot 1 is no longer
-  // "the host slot", it is blue's slot, and the host lands wherever their pick is.
-  // No fallback: a create without a colour is refused here, before anything is written.
+  // Slots map to colours by index (0=blue, 1=red, 2=green, 3=yellow). The slot is the
+  // colour's address in the hash and is never used to derive a colour back. The host
+  // picks first, so their seat is their colour's slot; a create without a colour is refused.
   private resolveSeatColors(
     playerCount: number,
     seatColors: string[] | undefined,
@@ -309,12 +305,9 @@ export class MatchCreatorService {
       });
     }
 
-    // Persist the exact seat list so the engine seats matching colors: hotseat can
-    // skip seats (e.g. blue + green + yellow, no red), and this order is what keeps
-    // a skipped corner skipped. It is seat identity, not the rotation — turn order
-    // is colour order (blue → red → green → yellow), which the engine applies at the
-    // start gate. A caller with no explicit order gets the host's corner first, then
-    // the free corners in canonical order.
+    // Persist the exact seat list so the engine seats matching colours: hotseat can skip
+    // corners, and this order keeps a skipped corner skipped. It is seat identity, not
+    // rotation; turn order is colour order, applied by the engine at the start gate.
     const resolvedSeatColors =
       Array.isArray(seatColors) && seatColors.length > 0
         ? seatColors
@@ -349,10 +342,8 @@ export class MatchCreatorService {
     return { hostColor, hostSlot, colorSlot, resolvedSeatColors };
   }
 
-  // Write the bot seats into the room hash: the colour's own slot, the `bot-` id,
-  // the isBot flag, the rolled personality and the display label. A bot may hold
-  // any corner, blue included: the host no longer owns it by construction. What a
-  // bot may not do is share one.
+  // Write each bot seat into the room hash: its colour's slot, `bot-` id, isBot flag,
+  // personality and label. A bot may hold any corner, but two bots cannot share one.
   private assignBots(
     updates: Record<string, string>,
     colorSlot: Map<string, number>,
@@ -384,17 +375,13 @@ export class MatchCreatorService {
       }
       updates[`player${slot}_id`] = BOT_PREFIX + color;
       updates[`player${slot}_color`] = color;
-      // The seat says what it is. The `bot-` id stays the seat's identity (a bot
-      // has no User row, so nothing reads it back through the database), but
-      // every reader of a *seat* answers from this flag: the engine's join path,
-      // the bot scheduler, the rejoin path and the post-game report. Nothing
-      // tests the id's shape, so a room without the flag seats no bot.
+      // The seat says what it is. The `bot-` id is its identity, but every seat reader
+      // uses this flag: the engine join path, bot scheduler, rejoin path and post-game
+      // report. Nothing tests the id shape, so a room without the flag seats no bot.
       updates[`player${slot}_isBot`] = 'true';
-      // The seat's personality: four numbers rolled once here, on the same hset
-      // as the seat itself, so a room never exists with a bot and no profile.
-      // The engine copies them onto the seat at PvE auto-start and reads them
-      // verbatim for its pricing and its clash pace, which is why nothing is
-      // recomputed in play and no client ever sees them.
+      // The seat's four personality numbers, rolled once and stored on the same hset as
+      // the seat. The engine copies them at PvE auto-start and reads them for pricing and
+      // clash pace; nothing is recomputed in play and no client sees them.
       Object.assign(updates, botProfileHashFields(slot));
       // Display label only: the bot's identity stays `bot-<color>`. `botNames`
       // is index-aligned with `botColors`, so it carries the name the lobby

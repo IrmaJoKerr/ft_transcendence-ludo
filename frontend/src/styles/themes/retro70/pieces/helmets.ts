@@ -102,7 +102,7 @@ const H4: HelmetSet = {
 };
 // Which design each seat wears. The assignment is the one the wait-room crew, the board and the
 // stills all use: red H2 inset gold faceplate, green H3 Mercury slit, yellow H4 Apollo brow, blue
-// H1 ear pods — so no two seats on a board share a silhouette, even in greyscale.
+// H1 ear pods, so no two seats on a board share a silhouette, even in greyscale.
 export const PIECE_HELMET: Record<ColorKey, HelmetSet> = {
   red: H2,
   green: H3,

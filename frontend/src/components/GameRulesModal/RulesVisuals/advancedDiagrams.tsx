@@ -324,10 +324,10 @@ export function RulesWallBreakerDiagram() {
   const { t } = useTranslation();
   const pieces: MiniPiece[] = [
     { color: 'blue', cell: ATTACKER_CELL },
-    ...Array.from(
-      { length: WALL_DEFENDERS },
-      (): MiniPiece => ({ color: 'red', cell: TARGET_CELL }),
-    ),
+    ...Array.from({ length: WALL_DEFENDERS }, (): MiniPiece => ({
+      color: 'red',
+      cell: TARGET_CELL,
+    })),
   ];
   return (
     <Diagram>

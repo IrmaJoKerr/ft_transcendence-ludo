@@ -63,7 +63,7 @@ export function LobbyChat({ open, onToggle, compact = false }: LobbyChatProps) {
   // closes on a press, so the list is what a reopened card reads after a reload.
   const { isSent, challenge: sendChallenge } = useChallenges();
 
-  // A block hides that pilot's lines from this reader — the rule the channel's own empty state
+  // A block hides that pilot's lines from this reader: the rule the channel's own empty state
   // already promised.
   const blockedIds = useMemo(() => new Set(blocked.map((row) => row.id)), [blocked]);
   const lines = useMemo(
@@ -157,9 +157,9 @@ export function LobbyChat({ open, onToggle, compact = false }: LobbyChatProps) {
     [user],
   );
 
-  // CHALLENGE is this surface's to offer: the friends list's own duel, thrown at the room the viewer
-  // already sits in — a seat offer, not a duel, because a duel makes its own room at the accept and
-  // a seated player cannot host a second one (19.6).
+  // CHALLENGE is this surface's to offer: the friends list's own duel, thrown at the room
+  // the viewer already sits in. It is a seat offer, not a duel, because a duel makes its
+  // own room at the accept and a seated player cannot host a second one (19.6).
   const challengeName = useCallback(
     async (target: ChatNameCardTarget) => {
       if (!activeMatch) throw new Error(t('friends.genericError'));
@@ -250,7 +250,7 @@ export function LobbyChat({ open, onToggle, compact = false }: LobbyChatProps) {
   }, [anchor, cardOpen, closeCard]);
 
   // Focus moves into the card on open, so Escape and the composer are reachable without a second tab
-  // stop; `closeCard` puts it back on the anchor — the plate in the dock, the glyph on the rail.
+  // stop; `closeCard` puts it back on the anchor: the plate in the dock, the glyph on the rail.
   useEffect(() => {
     if (cardOpen) cardRef.current?.focus();
   }, [cardOpen]);
@@ -273,7 +273,7 @@ export function LobbyChat({ open, onToggle, compact = false }: LobbyChatProps) {
       {/* The expanded card. Portaled to `document.body` (the dock is a sticky
           column with its own stacking context, and the card is wider than it), so
           it can hang over the page without being clipped and without the dock
-          changing width — the rule this whole dock is built on. Its size is
+          changing width: the rule this whole dock is built on. Its size is
           `ChatCard.tsx`'s (`CHAT_CARD_WIDTH` × `chatCardHeight()`, 19.3), so the
           dock draws the same card the room does. */}
       {(compact || open) &&
@@ -465,7 +465,7 @@ export function LobbyChat({ open, onToggle, compact = false }: LobbyChatProps) {
           the picture up inside it instead of resizing anything, so nothing outside
           the dock can move. The keyframes live in `app.css`. Off is a dead
           black box with no content mounted, so it has no tab stops and no live
-          region announcing into a tube that is not showing a picture (D3) — and
+          region announcing into a tube that is not showing a picture (D3), and
           no card either: the plate is only a trigger while the channel is on.
 
           It is a `div` with a role rather than a `<button>` for the same reason

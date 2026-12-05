@@ -33,11 +33,9 @@ function flopLengths(count: number): number[] {
   });
 }
 
-// One authoritative plan for one roll. The kind is decided by the seat flag alone:
-// every human roll (PvP, hotseat or the human in PvE) uses the 3100 ms shape, and a
-// bot seat uses the shorter watched shape. The face is drawn elsewhere, from the
-// engine's game RNG; this function only reads the separate visual RNG, so it cannot
-// move a die value, a legal move or a turn.
+// One authoritative plan for one roll. The seat flag decides the kind: every human roll
+// uses the 3100 ms shape, a bot seat the shorter watched shape. The face is drawn from the
+// game RNG; this function reads the visual RNG, so it cannot move a die or a turn.
 export function buildRollPlan(id: string, kind: RollKind, rng: Rng): RollPlan {
   const pveBot = kind === 'pveBot';
   const totalMs = pveBot ? DICE_PLAN_PVE_BOT_TOTAL_MS : DICE_PLAN_HUMAN_TOTAL_MS;

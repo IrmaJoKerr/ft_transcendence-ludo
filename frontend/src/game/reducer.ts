@@ -159,10 +159,9 @@ export function applyEvent(
         paused: s.paused ?? false,
         pauseTurnOwner: s.pauseTurnOwner ?? undefined,
         clash: nextClash,
-        // A join snapshot is authoritative and has no local card to keep unless the SAME
+        // A join snapshot is authoritative and keeps a local card only when the SAME
         // clash is still on it. A plain `state_update` never clears the card: the engine
-        // deletes `state.clash` before it emits `clash_result`, and the overlay still has
-        // to draw that card.
+        // deletes `state.clash` before it emits `clash_result`, and the overlay draws it.
         clashResult: joined
           ? s.clash && state.clash?.startedAt === s.clash.startedAt
             ? state.clashResult
@@ -324,7 +323,7 @@ export function applyEvent(
       };
     case 'clash_card_released':
       // The card keeps its own clock: the overlay's timer ends it at the card's own length (2700 on a
-      // pair, 3600 on a wall and 4000 on a breach — `clashCardMs` in game/timing.ts).
+      // pair, 3600 on a wall and 4000 on a breach: `clashCardMs` in game/timing.ts).
       return {
         ...state,
         resultCardUntil: (event.resultCardUntil as number | undefined) ?? state.resultCardUntil,
@@ -409,7 +408,7 @@ function applyMove(state: GameViewState, move: MoveResult, held?: PlayerColor): 
       // The move carries the face it was played on. A remote move can be applied
       // BEFORE its delayed `dice_rolled` lands (and that landing is then suppressed),
       // so the roster's last-roll die is written here as well as by the roll reducer.
-      return { ...p, piecesInGoal: inGoal, lastRoll: move.diceValue ?? p.lastRoll };
+      return { ...p, piecesInGoal: inGoal, lastRoll: move.diceValue };
     }
     return p;
   });

@@ -67,11 +67,9 @@ export class PresenceService implements OnModuleDestroy {
     return `presence:${userId}`;
   }
 
-  // ── the session socket's side of presence (Phase 1) ───────────────────────
-  // A session socket connected: join the account's connection set, (re)assert the
-  // presence row and start the per-connection refresh that keeps both alive. The
-  // `friend_online` edge comes from here too (the old heartbeat's `wasOffline`
-  // test moved with the liveness signal).
+  // The session socket's side of presence. A connection joins the account's set,
+  // asserts the presence row and starts its refresh; the `friend_online` edge is
+  // detected here too.
   async openConnection(userId: string, socketId: string, playing = false): Promise<void> {
     // Register in memory before the first `await`: the client emits
     // `presence:playing` on its own `connect`, which can arrive before these
@@ -94,11 +92,9 @@ export class PresenceService implements OnModuleDestroy {
         console.error('Failed to broadcast friend presence:', error);
       });
     }
-    // The count, when this account's arrival is an edge — or when this process has
-    // not pushed one yet. That second case is a restart: the row (and the set) live
-    // in Redis, so the first socket after it is not `wasOffline`, and with no REST
-    // read left (D11) no other path would ever tell its badge. The push coalesces,
-    // so a reconnect burst still costs one SCAN per window.
+    // Push the count when this account's arrival is an edge, or when this process has not
+    // pushed one yet. That second case is a restart: Redis still holds the row, so the
+    // first socket is not `wasOffline`, and the badge needs the count anyway.
     if (wasOffline || this.lastCount === null) this.requestCountPush();
   }
 
@@ -174,10 +170,9 @@ export class PresenceService implements OnModuleDestroy {
     return count;
   }
 
-  // The number the last push computed, for the badge's first paint (D11). A socket
-  // that connects between two coalesced pushes would otherwise wait for the next
-  // edge, so the gateway hands it this instead. Null until the first push — which
-  // the first connection triggers itself, so a cold start still paints at once.
+  // The number the last push computed, for the badge's first paint (D11). A socket that
+  // connects between coalesced pushes gets this instead. Null until the first push, which
+  // the first connection triggers.
   currentCount(): number | null {
     return this.lastCount;
   }

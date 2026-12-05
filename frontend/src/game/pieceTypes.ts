@@ -31,7 +31,7 @@ export type PieceRole =
 type Paint = PieceRole | 'none';
 type Linecap = 'butt' | 'round';
 // One part of the figure. Five shapes rather than one path string, because the source is
-// rect/circle/ellipse/line/path and both renderers have a native call for each — a rotated ellipse
+// rect/circle/ellipse/line/path and both renderers have a native call for each: a rotated ellipse
 // baked into path arcs by hand is where a port like this goes wrong silently.
 export type PiecePart =
   | {
