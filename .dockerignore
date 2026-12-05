@@ -1,0 +1,26 @@
+# Build context hygiene for the deployed image (deploy/backend.Dockerfile uses the
+# repo root as its context). Keeping host build output and secrets out of the
+# context is what lets `npm ci` inside the image own node_modules: without this,
+# `COPY backend/ ./` would overwrite the freshly installed linux/musl modules
+# with whatever the host happened to have.
+**/node_modules
+**/dist
+**/dist-ssr
+**/generated
+**/src/__shared__
+**/.vite
+**/*.tsbuildinfo
+
+# Never bake secrets or local logs into an image layer.
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+
+.git
+.gitignore
+.github
+docs
+Test-harnesses

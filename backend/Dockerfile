@@ -3,7 +3,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 RUN apk add --no-cache python3 make g++
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm install
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 # `common/src`, from compose's named `shared` context: the tree's `prebuild` finds the
 # copy already in place and skips its own sync, so the image needs no common/ path.

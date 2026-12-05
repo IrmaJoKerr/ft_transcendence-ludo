@@ -4,7 +4,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm install
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY tsconfig.json ./
 # The tree's `prebuild` hook runs `scripts/sync-shared.mjs`, which finds the copy

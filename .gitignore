@@ -95,7 +95,9 @@ next-env.d.ts
 # (the three builds cannot import a folder outside their own roots)
 **/src/__shared__/
 
-package-lock.json
+# package-lock.json is TRACKED on purpose: the Docker images, the Render
+# blueprint and CI all install with `npm ci`, which requires a lockfile that
+# matches package.json. Do not re-add it here.
 .markdownlint.json
 e2e/
 *.skill
