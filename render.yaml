@@ -40,6 +40,13 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      # Required by docker-entrypoint.sh's fail-fast check and used to sign the
+      # engine match tokens; the engine service must be given the SAME value.
+      - key: ENGINE_JWT_SECRET
+        sync: false
+      # Required by docker-entrypoint.sh and by the OAuth state signing.
+      - key: OAUTH_STATE_SECRET
+        sync: false
       - key: ENGINE_API_KEY
         sync: false
       - key: FRONTEND_URL
@@ -88,5 +95,16 @@ services:
         sync: false
       - key: ENGINE_API_KEY
         sync: false
+      # REQUIRED: the handshake auth verifies every match token with this and
+      # rejects all sockets when it is unset ("ENGINE_JWT_SECRET is not set").
+      # Use the SAME value as the backend service — the backend signs with it.
+      - key: ENGINE_JWT_SECRET
+        sync: false
       - key: BACKEND_URL
+        sync: false
+      # REQUIRED: the engine resolves its CORS allow-list from this at boot and
+      # exits(1) when it is empty ("refusing to allow every origin"). It must be the
+      # BACKEND's public URL, because the browser's Origin header is the backend's
+      # origin — the SPA reaches the engine through the backend's /socket.io proxy.
+      - key: CORS_ORIGIN
         sync: false
