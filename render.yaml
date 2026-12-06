@@ -8,6 +8,10 @@
 #   - Postgres      Supabase (DATABASE_URL)
 #   - Redis         Upstash  (REDIS_URL, rediss://…)
 #
+# Deploys are MANUAL by design: both services set autoDeployTrigger: 'off' because
+# this blueprint lives on the development branch. Switch it to 'commit' (or delete
+# the line) when the stack is ready for real deployment.
+#
 # Free-plan notes: both services sleep after ~15 min idle (Render free web
 # services) and take ~30–60 s to wake on the next request; active games keep
 # them awake. Render free also blocks outbound SMTP on ports 25/465/587, so
@@ -31,6 +35,11 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /health
+    # Manual deploys only: this branch is still in development, so a push must not
+    # redeploy the live app. Flip to 'commit' (or delete this line) when the stack is
+    # ready for real deployment. Kept in the file on purpose — a dashboard-only toggle
+    # is overwritten by the next Blueprint sync.
+    autoDeployTrigger: 'off'
     envVars:
       - key: NODE_ENV
         value: production
@@ -90,6 +99,8 @@ services:
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    # Manual deploys only, same as ludo-backend, for the same reason.
+    autoDeployTrigger: 'off'
     envVars:
       - key: REDIS_URL
         sync: false
